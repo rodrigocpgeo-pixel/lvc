@@ -1,0 +1,2970 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laboratório Virtual Climatológico (LVC) — Construtor de Climogramas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Impede seleção acidental apenas no modo arraste */
+        .no-select {
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* Animações suaves */
+        @keyframes popIn {
+            0% { transform: scale(0.85); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Estilo do elemento fantasma durante o arraste (Desktop e Touch) */
+        .drag-ghost {
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+            transform: translate(-50%, -50%) scale(1.08);
+            box-shadow: 0 12px 25px -5px rgba(0, 0, 0, 0.25);
+            transition: transform 0.05s ease;
+        }
+
+        /* Destaque para áreas de soltura válidas */
+        .drop-zone-active {
+            background-color: rgba(59, 130, 246, 0.18) !important;
+            border-color: #2563eb !important;
+        }
+
+        /* Ativa os slots de soltura de temperatura apenas durante o arraste de temperatura */
+        #temp-slots-container.is-dragging-temp .temp-drop-zone {
+            pointer-events: auto !important;
+        }
+
+        /* Realce ao passar o mouse sobre um trecho da linha de temperatura */
+        .temp-svg-group {
+            cursor: grab;
+        }
+        .temp-svg-group:active {
+            cursor: grabbing;
+        }
+        .temp-svg-group:hover .temp-main-line {
+            stroke: #be123c;
+            stroke-width: 6.5;
+        }
+        .temp-svg-group:hover .temp-label-bg {
+            fill: #ffe4e6;
+            stroke: #e11d48;
+        }
+
+        /* Padrão de bloquinho de chuva (Modo Desafio) */
+        .rain-block-style {
+            background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+            border: 1px solid #0369a1;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.4);
+        }
+
+        /* Barra contínua de chuva (Modo Construtor 1 em 1) */
+        .builder-rain-bar {
+            background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+            border: 1px solid #0369a1;
+            border-bottom: none;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.45);
+            transition: height 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .builder-rain-bar:hover {
+            filter: brightness(1.08);
+        }
+
+        /* Estilo da peça de temperatura */
+        .temp-segment-card {
+            background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%);
+            border: 2px solid #f43f5e;
+        }
+
+        /* Escala controlada do painel esquerdo (sem distorcer coordenadas de arraste) */
+        #left-panel-scalable {
+            --lp-scale: 1;
+        }
+        #left-panel-scalable .lp-text-base {
+            font-size: calc(0.875rem * var(--lp-scale));
+            line-height: 1.45;
+        }
+        #left-panel-scalable .lp-text-sm {
+            font-size: calc(0.75rem * var(--lp-scale));
+            line-height: 1.35;
+        }
+        #left-panel-scalable .lp-text-xs {
+            font-size: calc(0.6875rem * var(--lp-scale));
+            line-height: 1.3;
+        }
+        #left-panel-scalable .lp-title {
+            font-size: calc(1.05rem * var(--lp-scale));
+        }
+        #left-panel-scalable .lp-table th,
+        #left-panel-scalable .lp-table td {
+            font-size: calc(0.72rem * var(--lp-scale));
+            padding: calc(0.32rem * var(--lp-scale)) calc(0.25rem * var(--lp-scale));
+        }
+        #left-panel-scalable .lp-chip {
+            font-size: calc(0.75rem * var(--lp-scale));
+            padding: calc(0.25rem * var(--lp-scale)) calc(0.6rem * var(--lp-scale));
+        }
+        #left-panel-scalable .lp-rain-source {
+            width: calc(5rem * var(--lp-scale));
+            height: calc(2.25rem * var(--lp-scale));
+            font-size: calc(0.75rem * var(--lp-scale));
+        }
+
+        /* Garante adaptação fluida em diferentes telas e níveis de zoom */
+        html, body {
+            max-width: 100%;
+            overflow-x: auto;
+        }
+
+        /* Barra de rolagem inferior visível e estilizada */
+        .chart-scroll-container {
+            scrollbar-width: thin;
+            scrollbar-color: #94a3b8 #e2e8f0;
+            -webkit-overflow-scrolling: touch;
+        }
+        .chart-scroll-container::-webkit-scrollbar {
+            height: 10px;
+        }
+        .chart-scroll-container::-webkit-scrollbar-track {
+            background: #e2e8f0;
+            border-radius: 9999px;
+        }
+        .chart-scroll-container::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 9999px;
+        }
+        .chart-scroll-container::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+
+        /* Toast de notificação discreto */
+        @keyframes slideUpToast {
+            0% { transform: translate(-50%, 20px); opacity: 0; }
+            100% { transform: translate(-50%, 0); opacity: 1; }
+        }
+        .toast-enter {
+            animation: slideUpToast 0.25s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Cabeçalho Principal -->
+    <header class="bg-white border-b border-slate-200 shadow-sm z-20">
+        <div class="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            
+            <!-- Marca -->
+            <div class="flex items-center gap-3">
+                <div class="bg-blue-600 text-white p-2 rounded-xl shadow-sm shrink-0">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="font-extrabold text-base sm:text-lg text-slate-900 leading-tight">Laboratório Virtual Climatológico (LVC)</h1>
+                    <p class="text-xs text-slate-500 font-medium">Oficina Interativa de Climogramas</p>
+                </div>
+            </div>
+
+            <!-- Seletor de Módulos (Desafio vs. Construtor Livre 1 em 1) -->
+            <nav class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200" aria-label="Modos do aplicativo">
+                <button id="tab-challenge" onclick="switchMode('challenge')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 bg-white text-blue-700 shadow-sm">
+                    <span>🎮</span>
+                    <span>Modo Desafio</span>
+                </button>
+                <button id="tab-builder" onclick="switchMode('builder')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+                    <span>✏️</span>
+                    <span>Construtor (1 em 1)</span>
+                </button>
+            </nav>
+
+            <!-- Indicadores e Ações Globais -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Indicadores específicos do Modo Desafio -->
+                <div id="challenge-header-stats" class="flex items-center gap-2 sm:gap-3">
+                    <div class="bg-slate-100 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 flex items-center gap-1.5">
+                        <span class="text-[11px] font-semibold text-slate-500 uppercase hidden sm:inline">Desafio</span>
+                        <span id="level-indicator" class="font-bold text-blue-600 text-xs sm:text-sm">1 / 4</span>
+                    </div>
+                    <div class="bg-amber-50 px-2.5 sm:px-3 py-1.5 rounded-xl border border-amber-200 flex items-center gap-1.5">
+                        <span class="text-amber-500 text-sm">★</span>
+                        <span id="score-indicator" class="font-bold text-amber-800 text-xs sm:text-sm">0 pts</span>
+                    </div>
+                    <div class="bg-emerald-50 px-2.5 sm:px-3 py-1.5 rounded-xl border border-emerald-200 flex items-center gap-1.5" title="Tempo total de montagem nesta partida">
+                        <span class="text-emerald-600 text-sm">⏱️</span>
+                        <span id="timer-indicator" class="font-bold font-mono text-emerald-800 text-xs sm:text-sm">00:00</span>
+                    </div>
+                    <button onclick="restartAll(true)" class="px-2.5 py-1.5 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition flex items-center gap-1" title="Sortear nova sequência aleatória de climogramas">
+                        <span>🔀</span>
+                        <span class="hidden md:inline">Nova Partida</span>
+                    </button>
+                </div>
+
+                <!-- Botões Globais -->
+                <button id="mute-btn" onclick="toggleMute()" class="p-2 text-slate-600 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition flex items-center gap-1 border border-slate-200 bg-slate-50" title="Ativar/Desativar Som">
+                    <span id="mute-icon" class="text-base">🔊</span>
+                    <span id="mute-label" class="text-xs font-semibold hidden sm:inline">Som</span>
+                </button>
+                <button onclick="openHelpModal()" class="p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition" title="Como usar">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- =================================================================== -->
+    <!-- MÓDULO 1: MODO DESAFIO (ALEATÓRIO A CADA PARTIDA)                   -->
+    <!-- =================================================================== -->
+    <main id="challenge-mode-view" class="no-select flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        
+        <!-- Coluna Esquerda: Boletim Meteorológico (Tabela) + Caixa de Peças -->
+        <div id="left-panel-scalable" class="lg:col-span-5 flex flex-col gap-4 min-w-0">
+            
+            <!-- Cartão de Dados em Tabela -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                    <div class="flex items-center gap-2">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700">
+                            📋 Boletim Climatológico
+                        </span>
+                        <span id="hemisphere-badge" class="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">
+                            Hemisfério Sul
+                        </span>
+                    </div>
+
+                    <!-- Controle de Zoom do Painel Esquerdo -->
+                    <div class="flex items-center bg-slate-100 border border-slate-200 rounded-xl p-1 gap-1" title="Ajustar zoom do painel esquerdo (tabela e peças)">
+                        <button onclick="changeLeftZoom(-1)" class="w-7 h-7 rounded-lg bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-600 font-extrabold text-sm shadow-sm transition flex items-center justify-center" title="Diminuir zoom do painel esquerdo">
+                            −
+                        </button>
+                        <button onclick="resetLeftZoom()" id="left-zoom-label" class="px-2 h-7 rounded-lg text-[11px] font-bold text-slate-700 hover:bg-white transition" title="Restaurar zoom padrão (100%)">
+                            100%
+                        </button>
+                        <button onclick="changeLeftZoom(1)" class="w-7 h-7 rounded-lg bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-600 font-extrabold text-sm shadow-sm transition flex items-center justify-center" title="Aumentar zoom do painel esquerdo">
+                            +
+                        </button>
+                    </div>
+                </div>
+
+                <h2 id="city-title" class="lp-title font-bold text-slate-800 mb-1">Estação Climatológica #1</h2>
+                <p id="climate-short-intro" class="lp-text-sm text-slate-600 mb-3">
+                    Carregando dados meteorológicos...
+                </p>
+
+                <!-- Tabela de Dados Climáticos (12 meses em 2 blocos semestrais) -->
+                <div id="climate-data-table-container" class="space-y-2.5">
+                    <!-- Gerado via JS -->
+                </div>
+
+                <div class="mt-3 flex items-center justify-between lp-text-sm text-slate-500 bg-blue-50/70 px-3 py-2 rounded-lg border border-blue-100">
+                    <span>💡 <strong>Escala da Chuva:</strong> Cada bloquinho vale <strong>50 mm</strong>.</span>
+                    <span id="completion-status" class="font-bold text-blue-700">0% montado</span>
+                </div>
+            </section>
+
+            <!-- Bandeja de Peças para Arrastar -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex-1 flex flex-col">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="lp-title font-bold text-slate-800 flex items-center gap-2">
+                        🧩 Peças do Climograma
+                    </h3>
+                    <span class="lp-text-xs text-slate-400 font-medium">Arraste para o gráfico</span>
+                </div>
+
+                <div class="space-y-4 flex-1">
+                    
+                    <!-- 1. Etiquetas dos Meses -->
+                    <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="lp-text-xs font-bold uppercase tracking-wider text-slate-600">1. Meses do Ano</span>
+                            <span class="lp-text-xs text-slate-400">Arraste para o eixo horizontal</span>
+                        </div>
+                        <div id="months-tray" class="flex flex-wrap gap-2 min-h-[38px]">
+                            <!-- Gerado via JS -->
+                        </div>
+                    </div>
+
+                    <!-- 2. Bloquinho de Precipitação (Infinito) -->
+                    <div class="bg-sky-50/70 p-3 rounded-xl border border-sky-200/80">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="lp-text-xs font-bold uppercase tracking-wider text-sky-800">2. Precipitação (Chuva)</span>
+                            <span class="lp-text-xs text-sky-600 font-medium">+50 mm por bloquinho</span>
+                        </div>
+                        <div class="flex items-center gap-4">
+                            <div id="infinite-rain-source" 
+                                 data-drag-type="rain"
+                                 class="draggable-item lp-rain-source cursor-grab active:cursor-grabbing rain-block-style rounded-lg flex items-center justify-center text-white font-bold shadow-sm hover:brightness-105 transition select-none touch-none shrink-0">
+                                +50 mm
+                            </div>
+                            <p class="lp-text-sm text-slate-600 leading-snug">
+                                Arraste para empilhar nas colunas. <span class="text-sky-700 font-medium">Para remover um bloquinho, clique nele ou arraste-o para fora do gráfico.</span>
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- 3. Segmentos da Linha de Temperatura -->
+                    <div class="bg-rose-50/60 p-3 rounded-xl border border-rose-200/80">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="lp-text-xs font-bold uppercase tracking-wider text-rose-800">3. Trechos da Linha de Temperatura</span>
+                            <span class="lp-text-xs text-rose-600 font-medium">Arraste ou reajuste no gráfico</span>
+                        </div>
+                        <div id="temp-segments-tray" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-h-[70px]">
+                            <!-- Gerado via JS -->
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+        </div>
+
+        <!-- Coluna Direita: Área do Climograma Interativo -->
+        <div class="lg:col-span-7 flex flex-col gap-4 min-w-0">
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col justify-between">
+                
+                <!-- Cabeçalho do Gráfico + Controle de Zoom/Tamanho -->
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-3 pb-3 border-b border-slate-100">
+                    <div>
+                        <h2 class="font-bold text-slate-800 text-base sm:text-lg">Área de Montagem do Climograma</h2>
+                        <p class="text-xs text-slate-500">Eixo esquerdo: Chuva (mm) • Eixo direito: Temperatura (°C)</p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-3">
+                        <!-- Controle de Zoom / Tamanho do Gráfico -->
+                        <div class="flex items-center bg-slate-100 border border-slate-200 rounded-xl p-1 gap-1" title="Ajustar tamanho e zoom do climograma">
+                            <button onclick="changeChartZoom(-1)" class="w-7 h-7 rounded-lg bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-600 font-extrabold text-sm shadow-sm transition flex items-center justify-center" title="Diminuir tamanho">
+                                −
+                            </button>
+                            <button onclick="resetChartZoom()" id="zoom-level-label" class="px-2 h-7 rounded-lg text-[11px] font-bold text-slate-700 hover:bg-white transition" title="Restaurar tamanho padrão (100%)">
+                                100%
+                            </button>
+                            <button onclick="changeChartZoom(1)" class="w-7 h-7 rounded-lg bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-600 font-extrabold text-sm shadow-sm transition flex items-center justify-center" title="Aumentar tamanho">
+                                +
+                            </button>
+                        </div>
+
+                        <div class="flex items-center gap-3 text-xs font-semibold">
+                            <span class="flex items-center gap-1.5 text-sky-700">
+                                <span class="w-3 h-3 rounded-sm bg-sky-500 inline-block"></span> Chuva
+                            </span>
+                            <span class="flex items-center gap-1.5 text-rose-600">
+                                <span class="w-3 h-3 rounded-full bg-rose-500 inline-block"></span> Temp.
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Dica rápida de interação direta no gráfico -->
+                <div class="mb-3 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
+                    <span>💧 <strong>Chuva:</strong> Clique ou arraste o bloquinho azul para fora para retirar.</span>
+                    <span>🌡️ <strong>Temperatura:</strong> Arraste pela linha vermelha ou etiqueta °C para corrigir.</span>
+                </div>
+
+                <!-- Grade Principal do Climograma -->
+                <div class="chart-scroll-container relative w-full overflow-x-auto pb-3 pt-1">
+                    <div id="chart-scalable-wrapper" style="min-width: 560px; max-width: 700px;" class="mx-auto select-none transition-all duration-200">
+                        
+                        <!-- Container do Gráfico (Eixos + Área de Plotagem) -->
+                        <div class="grid grid-cols-[40px_1fr_40px] items-stretch">
+                            
+                            <!-- Eixo Y Esquerdo: Precipitação -->
+                            <div id="left-axis-labels" style="height: 264px;" class="flex flex-col justify-between text-right pr-2 text-[11px] font-bold text-sky-700 -mt-2 transition-all duration-200">
+                                <span>300</span>
+                                <span>250</span>
+                                <span>200</span>
+                                <span>150</span>
+                                <span>100</span>
+                                <span>50</span>
+                                <span>0 mm</span>
+                            </div>
+
+                            <!-- Área Central de Plotagem -->
+                            <div id="chart-plot-area" style="height: 264px;" class="relative border-l-2 border-r-2 border-b-2 border-slate-400 bg-slate-50/40 transition-all duration-200">
+                                
+                                <!-- Linhas de Grade Horizontais -->
+                                <div class="absolute inset-0 grid grid-rows-6 pointer-events-none">
+                                    <div class="border-t border-dashed border-slate-300 w-full h-full"></div>
+                                    <div class="border-t border-dashed border-slate-300 w-full h-full"></div>
+                                    <div class="border-t border-dashed border-slate-300 w-full h-full"></div>
+                                    <div class="border-t border-dashed border-slate-300 w-full h-full"></div>
+                                    <div class="border-t border-dashed border-slate-300 w-full h-full"></div>
+                                    <div class="border-t border-dashed border-slate-300 w-full h-full"></div>
+                                </div>
+
+                                <!-- Camada 1: Colunas de Chuva (12 colunas) -->
+                                <div id="rain-columns-container" class="absolute inset-0 grid grid-cols-12 z-10">
+                                    <!-- 12 colunas drop-zones geradas via JS -->
+                                </div>
+
+                                <!-- Camada 2: Zonas de Soltura dos Trechos de Temperatura -->
+                                <div id="temp-slots-container" class="absolute inset-0 z-20 pointer-events-none">
+                                    <!-- 6 slots gerados via JS -->
+                                </div>
+
+                                <!-- Camada 3: SVG da Linha de Temperatura -->
+                                <svg id="temp-line-svg" viewBox="0 0 1200 288" preserveAspectRatio="none" class="absolute inset-0 w-full h-full z-30 pointer-events-none">
+                                    <!-- Segmentos encaixados -->
+                                </svg>
+
+                            </div>
+
+                            <!-- Eixo Y Direito: Temperatura -->
+                            <div id="right-axis-labels" style="height: 264px;" class="flex flex-col justify-between text-left pl-2 text-[11px] font-bold text-rose-600 -mt-2 transition-all duration-200">
+                                <span>30°C</span>
+                                <span>25°C</span>
+                                <span>20°C</span>
+                                <span>15°C</span>
+                                <span>10°C</span>
+                                <span>5°C</span>
+                                <span>0°C</span>
+                            </div>
+
+                        </div>
+
+                        <!-- Eixo X: Slots para os 12 Meses -->
+                        <div class="grid grid-cols-[40px_1fr_40px] mt-2">
+                            <div></div>
+                            <div id="month-slots-container" class="grid grid-cols-12 gap-1 px-0.5">
+                                <!-- 12 slots de meses gerados via JS -->
+                            </div>
+                            <div></div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- Barra de Feedback e Botão de Verificação -->
+                <div class="mt-4 pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div id="feedback-banner" class="text-xs sm:text-sm font-medium text-slate-600 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
+                        <span>Consulte a tabela e arraste os meses, blocos de chuva e trechos de temperatura.</span>
+                    </div>
+
+                    <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+                        <button onclick="resetCurrentLevel()" class="px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">
+                            Limpar Gráfico
+                        </button>
+                        <button id="verify-btn" onclick="verifyClimograph()" class="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-sm hover:shadow transition flex items-center gap-2">
+                            <span>Verificar Montagem</span>
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+            </section>
+        </div>
+
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- MÓDULO 2: CONSTRUTOR LIVRE DE CLIMOGRAMA (PRECISÃO 1 EM 1)          -->
+    <!-- =================================================================== -->
+    <main id="builder-mode-view" class="hidden flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- Coluna Esquerda: Formulário e Tabela Editável (1 em 1) -->
+        <div class="lg:col-span-5 flex flex-col gap-4 min-w-0">
+            
+            <!-- Cartão de Identificação e Ações Rápidas -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                        ✏️ Construtor de Precisão
+                    </span>
+                    <span class="text-[11px] font-semibold text-slate-400">Atualização em tempo real</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-3">
+                    <div class="sm:col-span-2">
+                        <label for="builder-city-input" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Localidade / Título do Gráfico</label>
+                        <input id="builder-city-input" type="text" value="Meu Climograma — Estação Local" maxlength="60"
+                               oninput="updateBuilderMetadata()"
+                               placeholder="Ex: Jacareí (SP) — 2026"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none text-sm font-semibold text-slate-800 transition">
+                    </div>
+                    <div>
+                        <label for="builder-hemisphere-select" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Hemisfério</label>
+                        <select id="builder-hemisphere-select" onchange="updateBuilderMetadata()"
+                                class="w-full px-2.5 py-2 rounded-xl border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none text-xs sm:text-sm font-semibold text-slate-700 bg-white transition">
+                            <option value="Hemisfério Sul">Hemisfério Sul</option>
+                            <option value="Hemisfério Norte">Hemisfério Norte</option>
+                            <option value="Zona Equatorial">Zona Equatorial</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Botões de Preenchimento Rápido -->
+                <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                    <button onclick="loadBuilderExample()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition flex items-center gap-1.5">
+                        <span>📊</span> Carregar Exemplo
+                    </button>
+                    <button onclick="randomizeBuilderData()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition flex items-center gap-1.5">
+                        <span>🎲</span> Gerar Aleatório
+                    </button>
+                    <button onclick="clearBuilderData()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200 hover:border-rose-200 transition flex items-center gap-1.5 ml-auto">
+                        <span>🗑️</span> Zerar Tabela
+                    </button>
+                </div>
+            </section>
+
+            <!-- Cartão da Tabela Editável (12 Meses — passo de 1 em 1) -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+                <div class="flex items-center justify-between mb-2.5">
+                    <h2 class="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                        📋 Tabela de Dados Mensais
+                    </h2>
+                    <span class="text-[11px] font-semibold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md border border-sky-100">
+                        Valores de 1 em 1
+                    </span>
+                </div>
+                <p class="text-xs text-slate-500 mb-3">
+                    Digite a chuva (<strong>0 a 4000 mm</strong>, de 1 em 1) e a temperatura (<strong>−60 a 50 °C</strong>, de 1 em 1). O gráfico se ajusta instantaneamente.
+                </p>
+
+                <!-- Grade com dois semestres lado a lado para digitação confortável -->
+                <div id="builder-table-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- Gerado via JS -->
+                </div>
+            </section>
+
+        </div>
+
+        <!-- Coluna Direita: Visualização do Climograma 1 em 1 + Estatísticas -->
+        <div class="lg:col-span-7 flex flex-col gap-4 min-w-0">
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col">
+
+                <!-- Cabeçalho do Climograma Construído -->
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-3 pb-3 border-b border-slate-100">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h2 id="builder-chart-title" class="font-extrabold text-slate-900 text-base sm:text-lg truncate">Meu Climograma — Estação Local</h2>
+                            <span id="builder-chart-hemisphere" class="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-lg border border-indigo-100">Hemisfério Sul</span>
+                        </div>
+                        <p class="text-xs text-slate-500">Escala contínua (1 em 1 mm e 1 em 1 °C) • Eixos ajustados automaticamente</p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <!-- Controle de Zoom do Construtor -->
+                        <div class="flex items-center bg-slate-100 border border-slate-200 rounded-xl p-1 gap-1" title="Ajustar tamanho do gráfico">
+                            <button onclick="changeBuilderZoom(-1)" class="w-7 h-7 rounded-lg bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-600 font-extrabold text-sm shadow-sm transition flex items-center justify-center">−</button>
+                            <button onclick="resetBuilderZoom()" id="builder-zoom-label" class="px-2 h-7 rounded-lg text-[11px] font-bold text-slate-700 hover:bg-white transition">100%</button>
+                            <button onclick="changeBuilderZoom(1)" class="w-7 h-7 rounded-lg bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-600 font-extrabold text-sm shadow-sm transition flex items-center justify-center">+</button>
+                        </div>
+
+                        <button onclick="exportBuilderChartPNG()" class="px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition flex items-center gap-1.5" title="Salvar este climograma como imagem PNG">
+                            <span>📥</span>
+                            <span>Baixar PNG</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Legenda -->
+                <div class="mb-3 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-4 font-semibold">
+                        <span class="flex items-center gap-1.5 text-sky-700">
+                            <span class="w-3 h-3 rounded-sm bg-sky-500 inline-block"></span> Precipitação exata (mm)
+                        </span>
+                        <span class="flex items-center gap-1.5 text-rose-600">
+                            <span class="w-3 h-3 rounded-full bg-rose-500 inline-block"></span> Temperatura média (°C)
+                        </span>
+                    </div>
+                    <span id="builder-scale-info" class="text-slate-400 font-medium">Eixo Chuva: 0–300 mm • Temp: 0–30 °C</span>
+                </div>
+
+                <!-- Grade Principal do Climograma do Construtor -->
+                <div class="chart-scroll-container relative w-full overflow-x-auto pb-3 pt-4">
+                    <div id="builder-chart-wrapper" style="min-width: 560px; max-width: 720px;" class="mx-auto select-none transition-all duration-200">
+                        
+                        <div class="grid grid-cols-[54px_1fr_50px] items-stretch">
+                            <!-- Eixo Y Esquerdo Dinâmico: Precipitação -->
+                            <div id="builder-left-axis" style="height: 288px;" class="flex flex-col justify-between text-right pr-2 text-[11px] font-bold text-sky-700 -mt-2 transition-all duration-200">
+                                <!-- Gerado via JS -->
+                            </div>
+
+                            <!-- Área Central de Plotagem -->
+                            <div id="builder-plot-area" style="height: 288px;" class="relative border-l-2 border-r-2 border-b-2 border-slate-400 bg-slate-50/40 transition-all duration-200">
+                                
+                                <!-- Linhas de Grade Horizontais (6 divisões) -->
+                                <div class="absolute inset-0 grid grid-rows-6 pointer-events-none">
+                                    <div class="border-t border-dashed border-slate-300 w-full h-full"></div>
+                                    <div class="border-t border-dashed border-slate-300 w-full h-full"></div>
+                                    <div class="border-t border-dashed border-slate-300 w-full h-full"></div>
+                                    <div class="border-t border-dashed border-slate-300 w-full h-full"></div>
+                                    <div class="border-t border-dashed border-slate-300 w-full h-full"></div>
+                                    <div class="border-t border-dashed border-slate-300 w-full h-full"></div>
+                                </div>
+
+                                <!-- Camada 1: 12 Barras Contínuas de Precipitação (1 em 1 mm) -->
+                                <div id="builder-rain-bars" class="absolute inset-0 grid grid-cols-12 z-10 items-end">
+                                    <!-- Gerado via JS -->
+                                </div>
+
+                                <!-- Camada 2: SVG da Linha de Temperatura (1 em 1 °C) -->
+                                <svg id="builder-temp-svg" viewBox="0 0 1200 288" preserveAspectRatio="none" class="absolute inset-0 w-full h-full z-20 pointer-events-none overflow-visible">
+                                    <!-- Gerado via JS -->
+                                </svg>
+
+                            </div>
+
+                            <!-- Eixo Y Direito Dinâmico: Temperatura -->
+                            <div id="builder-right-axis" style="height: 288px;" class="flex flex-col justify-between text-left pl-2 text-[11px] font-bold text-rose-600 -mt-2 transition-all duration-200">
+                                <!-- Gerado via JS -->
+                            </div>
+                        </div>
+
+                        <!-- Eixo X: 12 Meses Fixos -->
+                        <div class="grid grid-cols-[54px_1fr_50px] mt-2">
+                            <div></div>
+                            <div id="builder-months-axis" class="grid grid-cols-12 gap-1 px-0.5">
+                                <!-- Gerado via JS -->
+                            </div>
+                            <div></div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- Painel de Resumo Climatológico Automático -->
+                <div class="mt-4 pt-4 border-t border-slate-100">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">Análise Automática dos Dados Inseridos</h3>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div class="bg-sky-50/70 border border-sky-100 rounded-xl p-2.5">
+                            <span class="text-[10px] font-bold uppercase text-sky-700 block">Chuva Anual</span>
+                            <span id="stat-total-rain" class="text-base sm:text-lg font-extrabold text-sky-900">0 mm</span>
+                        </div>
+                        <div class="bg-rose-50/70 border border-rose-100 rounded-xl p-2.5">
+                            <span class="text-[10px] font-bold uppercase text-rose-700 block">Temp. Média</span>
+                            <span id="stat-avg-temp" class="text-base sm:text-lg font-extrabold text-rose-900">—</span>
+                        </div>
+                        <div class="bg-amber-50/70 border border-amber-100 rounded-xl p-2.5">
+                            <span class="text-[10px] font-bold uppercase text-amber-700 block">Amplitude Térmica</span>
+                            <span id="stat-temp-amp" class="text-base sm:text-lg font-extrabold text-amber-900">—</span>
+                        </div>
+                        <div class="bg-indigo-50/70 border border-indigo-100 rounded-xl p-2.5">
+                            <span class="text-[10px] font-bold uppercase text-indigo-700 block">Extremos</span>
+                            <span id="stat-extremes" class="text-[11px] sm:text-xs font-bold text-indigo-900 leading-tight block mt-0.5">—</span>
+                        </div>
+                    </div>
+                </div>
+
+            </section>
+        </div>
+
+    </main>
+
+    <!-- Modal de Interpretação / Leitura do Climograma (Flutuante e Arrastável) -->
+    <div id="quiz-modal" class="fixed inset-0 z-50 hidden pointer-events-none">
+        <div id="quiz-modal-card" class="pointer-events-auto fixed bg-white rounded-3xl max-w-md w-[calc(100vw-2rem)] shadow-2xl border-2 border-emerald-200 ring-4 ring-slate-900/5 animate-pop overflow-hidden">
+            
+            <!-- Barra Superior Arrastável -->
+            <div id="quiz-drag-handle" class="bg-emerald-50/90 border-b border-emerald-100 px-5 py-3 flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing select-none touch-none">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center text-lg font-bold shadow-sm shrink-0">
+                        ✓
+                    </div>
+                    <div>
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 block leading-tight">Climograma Montado!</span>
+                        <h3 class="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">Agora, vamos ler o gráfico</h3>
+                    </div>
+                </div>
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/90 border border-emerald-200 text-[11px] font-bold text-slate-500 shrink-0" title="Clique e arraste para mover esta janela">
+                    <span>✥</span>
+                    <span class="hidden sm:inline">Arraste</span>
+                </span>
+            </div>
+
+            <!-- Conteúdo da Pergunta -->
+            <div class="p-5 sm:p-6 max-h-[75vh] overflow-y-auto">
+                <div class="mb-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">
+                    <span>⏱️</span>
+                    <span id="quiz-level-time">Tempo de montagem: 00:00</span>
+                </div>
+                <p id="quiz-question" class="text-sm sm:text-base text-slate-700 font-medium mb-4 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                    Pergunta de interpretação...
+                </p>
+
+                <div id="quiz-options" class="space-y-2.5 mb-4">
+                    <!-- Opções geradas via JS -->
+                </div>
+
+                <div id="quiz-explanation" class="hidden mb-4 p-3.5 rounded-xl text-xs sm:text-sm leading-relaxed">
+                    <!-- Explicação pedagógica -->
+                </div>
+
+                <div class="flex justify-end">
+                    <button id="next-level-btn" onclick="nextLevel()" class="hidden px-6 py-3 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md transition">
+                        Próximo Desafio →
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Vitória Final -->
+    <div id="victory-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-7 text-center shadow-2xl border border-slate-200 animate-pop">
+            <div class="w-20 h-20 rounded-full bg-amber-100 text-amber-500 flex items-center justify-center text-4xl mx-auto mb-4 shadow-inner">
+                🏆
+            </div>
+            <h2 class="text-2xl font-extrabold text-slate-900 mb-2">Mestre dos Climogramas!</h2>
+            <p class="text-sm text-slate-600 mb-5">
+                Parabéns! Você montou e interpretou com sucesso todos os climogramas sorteados desta partida.
+            </p>
+            <div class="grid grid-cols-2 gap-2.5 mb-4">
+                <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200">
+                    <span class="text-[11px] font-bold uppercase text-slate-400 block">Pontuação Final</span>
+                    <span id="final-score" class="text-2xl sm:text-3xl font-black text-blue-600">0 pts</span>
+                </div>
+                <div class="bg-emerald-50 rounded-2xl p-3.5 border border-emerald-200">
+                    <span class="text-[11px] font-bold uppercase text-emerald-600 block">Tempo Total</span>
+                    <span id="final-total-time" class="text-2xl sm:text-3xl font-black font-mono text-emerald-700">00:00</span>
+                </div>
+            </div>
+            <div class="bg-slate-50 rounded-2xl p-3.5 mb-5 border border-slate-200 text-left">
+                <span class="text-[11px] font-bold uppercase text-slate-400 block mb-2">Tempo por Climograma</span>
+                <ul id="final-times-list" class="space-y-1.5 text-xs text-slate-700">
+                    <!-- Preenchido via JS -->
+                </ul>
+            </div>
+            <button onclick="restartAll(true)" class="w-full py-3.5 rounded-xl font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-md transition">
+                🔀 Jogar Novamente (Sortear Novos Climas)
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal de Instruções (Como Usar) -->
+    <div id="help-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-slate-200 animate-pop max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-xl font-extrabold text-slate-900">Guia do Laboratório (LVC)</h3>
+                <button onclick="closeHelpModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">✕</button>
+            </div>
+            <div class="space-y-3 text-sm text-slate-600">
+                <div class="bg-blue-50/70 border border-blue-100 p-3.5 rounded-2xl">
+                    <h4 class="font-extrabold text-blue-900 mb-1.5">🎮 Modo Desafio (Partidas Aleatórias)</h4>
+                    <ul class="space-y-1.5 text-xs sm:text-sm">
+                        <li>• A cada nova partida, <strong>4 climogramas são sorteados aleatoriamente</strong> de um banco com 8 tipos climáticos.</li>
+                        <li>• Arraste os <strong>12 meses</strong>, empilhe os <strong>bloquinhos de chuva (+50 mm)</strong> e encaixe os <strong>6 trechos de temperatura</strong>.</li>
+                        <li>• Um <strong>cronômetro (⏱️)</strong> mede o tempo de montagem de cada climograma (pausando durante o quiz e ao trocar de aba).</li>
+                        <li>• Clique em <strong>Nova Partida (🔀)</strong> a qualquer momento para sortear novos desafios.</li>
+                    </ul>
+                </div>
+
+                <div class="bg-emerald-50/70 border border-emerald-100 p-3.5 rounded-2xl">
+                    <h4 class="font-extrabold text-emerald-900 mb-1.5">✏️ Modo Construtor (Precisão 1 em 1)</h4>
+                    <ul class="space-y-1.5 text-xs sm:text-sm">
+                        <li>• Preencha a tabela mensal com qualquer valor inteiro de chuva (<strong>de 1 em 1 mm</strong>) e temperatura (<strong>de 1 em 1 °C</strong>).</li>
+                        <li>• As barras azuis e a linha vermelha são desenhadas proporcionalmente em tempo real, com ajuste automático dos eixos.</li>
+                        <li>• Veja as estatísticas automáticas e clique em <strong>Baixar PNG</strong> para salvar seu climograma.</li>
+                    </ul>
+                </div>
+            </div>
+            <button onclick="closeHelpModal()" class="mt-6 w-full py-3 rounded-xl font-bold text-white bg-blue-600 hover:bg-blue-700 transition">
+                Entendi, vamos começar!
+            </button>
+        </div>
+    </div>
+
+    <!-- Toast de Feedback Rápido -->
+    <div id="toast-message" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-xl">
+        Mensagem
+    </div>
+
+    <script>
+        /**
+         * =====================================================================
+         * CONSTANTES E BANCO AMPLIADO DE CLIMAS (8 TIPOS CLIMÁTICOS)
+         * =====================================================================
+         */
+        const MONTHS_12 = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+        const LEVELS_PER_MATCH = 4;
+
+        const CLIMATE_BANK = [
+            {
+                id: 'tropical-tipico',
+                title: "Clima Tropical Típico (Brasil Central)",
+                hemisphere: "Hemisfério Sul",
+                months: MONTHS_12,
+                rainMm: [250, 250, 200, 100, 50, 0, 0, 0, 50, 150, 200, 250],
+                temps: [26, 26, 25, 24, 21, 19, 19, 21, 24, 25, 25, 26],
+                shortIntro: "No Cerrado brasileiro, o ano apresenta duas estações bem marcantes. Use os dados da tabela abaixo:",
+                quiz: {
+                    question: "Observando o climograma completo de 12 meses que você montou, qual é a principal característica desse clima?",
+                    options: [
+                        "Chuvas bem distribuídas nos 12 meses e temperaturas abaixo de 10°C.",
+                        "Duas estações bem definidas: verão quente e muito chuvoso (Out a Mar), e inverno ameno e seco (Jun a Ago).",
+                        "Inverno extremamente chuvoso e verão totalmente seco."
+                    ],
+                    correctIndex: 1,
+                    explanation: "Correto! No Clima Tropical Típico, as barras de chuva são altas entre outubro e março e zeram no inverno (junho, julho e agosto), enquanto a linha de temperatura se mantém elevada o ano todo."
+                }
+            },
+            {
+                id: 'subtropical-umido',
+                title: "Clima Subtropical Úmido (Região Sul)",
+                hemisphere: "Hemisfério Sul",
+                months: MONTHS_12,
+                rainMm: [150, 150, 150, 100, 100, 150, 150, 150, 150, 150, 150, 150],
+                temps: [25, 25, 23, 20, 17, 14, 13, 15, 16, 19, 21, 24],
+                shortIntro: "No Sul do Brasil, as chuvas são regulares nos 12 meses e a temperatura varia bastante entre as estações:",
+                quiz: {
+                    question: "Ao comparar a linha vermelha (temperatura) com as barras azuis (chuva) ao longo dos 12 meses, o que podemos concluir?",
+                    options: [
+                        "Há grande amplitude térmica anual (verão quente e inverno frio), sem estação seca.",
+                        "A temperatura nunca muda ao longo do ano, ficando sempre em 25°C.",
+                        "Não chove durante os meses de inverno."
+                    ],
+                    correctIndex: 0,
+                    explanation: "Muito bem! A curva de temperatura forma um 'U' bem acentuado (caindo de 25°C em Jan/Fev para 13°C em Jul), mostrando forte amplitude térmica, enquanto as colunas azuis mantêm-se regulares nos 12 meses."
+                }
+            },
+            {
+                id: 'mediterraneo-norte',
+                title: "Clima Mediterrâneo (Hemisfério Norte)",
+                hemisphere: "Hemisfério Norte",
+                months: MONTHS_12,
+                rainMm: [150, 100, 100, 50, 50, 0, 0, 0, 50, 100, 150, 150],
+                temps: [10, 11, 13, 16, 19, 23, 26, 26, 22, 18, 14, 11],
+                shortIntro: "Nesta cidade do Hemisfério Norte, o pico de calor ocorre no meio do ano e o verão é seco:",
+                quiz: {
+                    question: "Por que a linha de temperatura sobe no meio do ano (Junho a Agosto) neste climograma?",
+                    options: [
+                        "Porque a cidade fica no Hemisfério Norte, onde o meio do ano corresponde ao verão.",
+                        "Porque quanto mais chove, mais a temperatura aumenta.",
+                        "Porque a cidade está exatamente na Linha do Equador."
+                    ],
+                    correctIndex: 0,
+                    explanation: "Exato! No Hemisfério Norte, o verão ocorre entre junho e agosto. Além disso, no clima Mediterrâneo, os verões são quentes e secos (0 mm de Jun a Ago) e os invernos são amenos e chuvosos."
+                }
+            },
+            {
+                id: 'equatorial-umido',
+                title: "Clima Equatorial Úmido (Amazônia)",
+                hemisphere: "Zona Equatorial",
+                months: MONTHS_12,
+                rainMm: [250, 300, 300, 250, 250, 150, 100, 100, 100, 150, 200, 250],
+                temps: [27, 27, 27, 27, 26, 26, 26, 27, 28, 28, 28, 27],
+                shortIntro: "Na Floresta Amazônica, o calor é intenso e as chuvas são muito abundantes ao longo de todo o ano:",
+                quiz: {
+                    question: "Qual característica visual identifica imediatamente um clima Equatorial neste gráfico?",
+                    options: [
+                        "Linha de temperatura quase reta e elevada (26°C a 28°C) e colunas de chuva muito altas.",
+                        "Linha de temperatura próxima de 0°C e ausência total de barras de chuva.",
+                        "Queda brusca de temperatura no mês de Julho."
+                    ],
+                    correctIndex: 0,
+                    explanation: "Perfeito! O clima Equatorial possui baixíssima amplitude térmica (a linha vermelha fica quase reta no topo) e elevados índices pluviométricos ao longo de todo o ano."
+                }
+            },
+            {
+                id: 'semiarido-nordeste',
+                title: "Clima Semiárido (Sertão Nordestino)",
+                hemisphere: "Hemisfério Sul",
+                months: MONTHS_12,
+                rainMm: [50, 100, 150, 100, 50, 0, 0, 0, 0, 0, 50, 50],
+                temps: [28, 27, 27, 26, 25, 24, 24, 25, 27, 28, 29, 29],
+                shortIntro: "No Sertão do Nordeste brasileiro, as temperaturas são muito altas o ano todo e as chuvas são escassas e concentradas:",
+                quiz: {
+                    question: "O que mais chama atenção nas barras de chuva e na linha de temperatura do clima Semiárido?",
+                    options: [
+                        "Temperaturas elevadas o ano todo (24°C a 29°C) combinadas com longos meses secos e baixo volume anual de chuvas.",
+                        "Chuvas acima de 250 mm em todos os meses do ano.",
+                        "Inverno muito rigoroso com temperaturas próximas de 5°C."
+                    ],
+                    correctIndex: 0,
+                    explanation: "Correto! O clima Semiárido apresenta médias térmicas elevadas durante os 12 meses e precipitações baixas e mal distribuídas, com um longo período seco entre junho e outubro."
+                }
+            },
+            {
+                id: 'tropical-litoraneo',
+                title: "Clima Tropical Litorâneo (Nordeste Oriental)",
+                hemisphere: "Hemisfério Sul",
+                months: MONTHS_12,
+                rainMm: [100, 150, 200, 250, 300, 300, 250, 150, 100, 50, 50, 50],
+                temps: [27, 27, 27, 26, 25, 24, 24, 24, 25, 26, 27, 27],
+                shortIntro: "No litoral oriental do Nordeste (como Recife e Maceió), o período mais chuvoso acontece no outono e inverno:",
+                quiz: {
+                    question: "Em que época do ano ocorrem as chuvas mais intensas neste climograma litorâneo?",
+                    options: [
+                        "Entre abril e julho (outono e início do inverno), mantendo temperaturas quentes.",
+                        "Apenas em novembro e dezembro.",
+                        "Nunca chove acima de 100 mm em nenhum mês."
+                    ],
+                    correctIndex: 0,
+                    explanation: "Excelente leitura! No litoral oriental do Nordeste, os ventos úmidos do oceano provocam chuvas intensas entre abril e julho (250 a 300 mm), enquanto as temperaturas permanecem quentes (24°C a 27°C)."
+                }
+            },
+            {
+                id: 'temperado-oceanico',
+                title: "Clima Temperado Oceânico (Europa Ocidental)",
+                hemisphere: "Hemisfério Norte",
+                months: MONTHS_12,
+                rainMm: [100, 50, 50, 50, 50, 50, 50, 50, 50, 100, 100, 100],
+                temps: [5, 6, 8, 11, 14, 17, 19, 19, 16, 12, 8, 6],
+                shortIntro: "Em cidades da Europa Ocidental (como Londres), a influência do oceano mantém chuvas regulares e verões amenos:",
+                quiz: {
+                    question: "Analisando o climograma do clima Temperado Oceânico, qual afirmação está correta?",
+                    options: [
+                        "Fica no Hemisfério Norte (pico de calor em Jul/Ago), tem inverno frio (5°C) e chuvas distribuídas ao longo de todo o ano.",
+                        "Fica no Hemisfério Sul e apresenta temperaturas acima de 28°C no verão.",
+                        "Possui seis meses consecutivos sem nenhuma chuva."
+                    ],
+                    correctIndex: 0,
+                    explanation: "Muito bem! A curva em formato de 'monte' indica Hemisfério Norte (verão ameno em julho e agosto com 19°C), o inverno é frio (5°C) e há chuva regular em todos os meses."
+                }
+            },
+            {
+                id: 'tropical-altitude',
+                title: "Clima Tropical de Altitude (Sudeste)",
+                hemisphere: "Hemisfério Sul",
+                months: MONTHS_12,
+                rainMm: [250, 200, 150, 100, 50, 50, 0, 50, 100, 150, 200, 250],
+                temps: [22, 22, 21, 19, 16, 14, 14, 16, 18, 20, 21, 22],
+                shortIntro: "Nas áreas serranas do Sudeste brasileiro, a altitude deixa as temperaturas mais amenas que no litoral:",
+                quiz: {
+                    question: "Como a altitude influencia este climograma em comparação ao Tropical Típico?",
+                    options: [
+                        "Mantém o verão chuvoso e o inverno seco, mas com temperaturas mais amenas (14°C no inverno e 22°C no verão).",
+                        "Elimina completamente as chuvas de verão.",
+                        "Deixa as temperaturas acima de 30°C durante o inverno."
+                    ],
+                    correctIndex: 0,
+                    explanation: "Exato! No clima Tropical de Altitude, o regime de chuvas continua concentrado no verão (Nov a Fev) e seco no inverno (Jul), mas a maior altitude reduz as médias térmicas ao longo do ano."
+                }
+            }
+        ];
+
+        // =====================================================================
+        // ESTADO GLOBAL DO APLICATIVO
+        // =====================================================================
+        let activeMode = 'challenge'; // 'challenge' | 'builder'
+        let currentMatchLevels = [];
+        let lastFirstClimateId = null;
+        let currentLevelIndex = 0;
+        let score = 0;
+        let placedMonths = new Array(12).fill(null);
+        let shuffledMonthsOrder = [];
+        let placedRainBlocks = new Array(12).fill(0);
+        let placedTempSegments = new Array(6).fill(null);
+        let availableTempSegments = [];
+        let activeDrag = null;
+        let appInitialized = false;
+
+        // Estado do Cronômetro (Modo Desafio)
+        let matchTimerInterval = null;
+        let totalElapsedSeconds = 0;
+        let currentLevelSeconds = 0;
+        let levelBuildTimes = [];
+
+        // Estado do Modo Construtor Livre (1 em 1)
+        let builderState = {
+            title: "Meu Climograma — Estação Local",
+            hemisphere: "Hemisfério Sul",
+            rain: [232, 173, 147, 66, 62, 40, 49, 38, 84, 116, 148, 174],
+            temp: [23, 23, 22, 21, 18, 17, 16, 18, 19, 21, 21, 22]
+        };
+
+        // =====================================================================
+        // TROCA DE MÓDULOS (MODO DESAFIO <-> CONSTRUTOR 1 EM 1)
+        // =====================================================================
+        function switchMode(mode) {
+            activeMode = mode;
+            const challengeView = document.getElementById('challenge-mode-view');
+            const builderView = document.getElementById('builder-mode-view');
+            const challengeStats = document.getElementById('challenge-header-stats');
+            const tabChallenge = document.getElementById('tab-challenge');
+            const tabBuilder = document.getElementById('tab-builder');
+
+            if (mode === 'challenge') {
+                challengeView.classList.remove('hidden');
+                builderView.classList.add('hidden');
+                challengeStats.classList.remove('hidden');
+
+                tabChallenge.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 bg-white text-blue-700 shadow-sm';
+                tabBuilder.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+                if (canRunChallengeTimer()) startChallengeTimer();
+            } else {
+                challengeView.classList.add('hidden');
+                builderView.classList.remove('hidden');
+                challengeStats.classList.add('hidden');
+
+                tabBuilder.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 bg-white text-emerald-700 shadow-sm';
+                tabChallenge.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+
+                pauseChallengeTimer();
+                renderBuilderChart();
+            }
+            playSound('drop');
+        }
+
+        // =====================================================================
+        // CRONÔMETRO DO MODO DESAFIO
+        // =====================================================================
+        function formatTimer(seconds) {
+            const safe = Math.max(0, Math.floor(seconds));
+            const hrs = Math.floor(safe / 3600);
+            const mins = Math.floor((safe % 3600) / 60);
+            const secs = safe % 60;
+            const mm = String(mins).padStart(2, '0');
+            const ss = String(secs).padStart(2, '0');
+            return hrs > 0 ? `${String(hrs).padStart(2, '0')}:${mm}:${ss}` : `${mm}:${ss}`;
+        }
+
+        function updateTimerUI() {
+            const el = document.getElementById('timer-indicator');
+            if (el) el.textContent = formatTimer(totalElapsedSeconds);
+        }
+
+        function canRunChallengeTimer() {
+            if (activeMode !== 'challenge') return false;
+            const quizModal = document.getElementById('quiz-modal');
+            const victoryModal = document.getElementById('victory-modal');
+            const helpModal = document.getElementById('help-modal');
+            const quizOpen = quizModal && !quizModal.classList.contains('hidden');
+            const victoryOpen = victoryModal && !victoryModal.classList.contains('hidden');
+            const helpOpen = helpModal && !helpModal.classList.contains('hidden');
+            return !quizOpen && !victoryOpen && !helpOpen;
+        }
+
+        function startChallengeTimer() {
+            if (matchTimerInterval || !canRunChallengeTimer()) return;
+            matchTimerInterval = setInterval(() => {
+                if (!canRunChallengeTimer()) {
+                    pauseChallengeTimer();
+                    return;
+                }
+                totalElapsedSeconds += 1;
+                currentLevelSeconds += 1;
+                updateTimerUI();
+            }, 1000);
+        }
+
+        function pauseChallengeTimer() {
+            if (matchTimerInterval) {
+                clearInterval(matchTimerInterval);
+                matchTimerInterval = null;
+            }
+        }
+
+        // Controle de Zoom do Painel Esquerdo
+        const LEFT_ZOOM_PRESETS = [
+            { label: "85%", scale: 0.85 },
+            { label: "95%", scale: 0.95 },
+            { label: "100%", scale: 1.0 },
+            { label: "110%", scale: 1.1 },
+            { label: "120%", scale: 1.2 }
+        ];
+        let currentLeftZoomIndex = 2;
+
+        function applyLeftZoom() {
+            const preset = LEFT_ZOOM_PRESETS[currentLeftZoomIndex];
+            const panel = document.getElementById('left-panel-scalable');
+            const label = document.getElementById('left-zoom-label');
+            if (panel) panel.style.setProperty('--lp-scale', preset.scale);
+            if (label) label.textContent = preset.label;
+        }
+
+        function changeLeftZoom(delta) {
+            const nextIdx = Math.max(0, Math.min(LEFT_ZOOM_PRESETS.length - 1, currentLeftZoomIndex + delta));
+            if (nextIdx !== currentLeftZoomIndex) {
+                currentLeftZoomIndex = nextIdx;
+                applyLeftZoom();
+                playSound('drop');
+            }
+        }
+
+        function resetLeftZoom() {
+            currentLeftZoomIndex = 2;
+            applyLeftZoom();
+            playSound('drop');
+        }
+
+        const ZOOM_PRESETS = [
+            { label: "80%", height: 210, minWidth: 480, maxWidth: 580 },
+            { label: "90%", height: 240, minWidth: 520, maxWidth: 640 },
+            { label: "100%", height: 264, minWidth: 560, maxWidth: 700 },
+            { label: "115%", height: 312, minWidth: 640, maxWidth: 820 },
+            { label: "130%", height: 360, minWidth: 720, maxWidth: 940 }
+        ];
+        let currentZoomIndex = 2;
+        let builderZoomIndex = 2;
+
+        function applyChartZoom() {
+            const preset = ZOOM_PRESETS[currentZoomIndex];
+            const wrapper = document.getElementById('chart-scalable-wrapper');
+            const plotArea = document.getElementById('chart-plot-area');
+            const leftAxis = document.getElementById('left-axis-labels');
+            const rightAxis = document.getElementById('right-axis-labels');
+            const label = document.getElementById('zoom-level-label');
+
+            if (wrapper && plotArea && leftAxis && rightAxis) {
+                wrapper.style.minWidth = `${preset.minWidth}px`;
+                wrapper.style.maxWidth = `${preset.maxWidth}px`;
+                plotArea.style.height = `${preset.height}px`;
+                leftAxis.style.height = `${preset.height}px`;
+                rightAxis.style.height = `${preset.height}px`;
+            }
+            if (label) label.textContent = preset.label;
+            updateChartVisuals();
+        }
+
+        function changeChartZoom(delta) {
+            const nextIdx = Math.max(0, Math.min(ZOOM_PRESETS.length - 1, currentZoomIndex + delta));
+            if (nextIdx !== currentZoomIndex) {
+                currentZoomIndex = nextIdx;
+                applyChartZoom();
+                playSound('drop');
+            }
+        }
+
+        function resetChartZoom() {
+            currentZoomIndex = 2;
+            applyChartZoom();
+            playSound('drop');
+        }
+
+        function applyBuilderZoom() {
+            const preset = ZOOM_PRESETS[builderZoomIndex];
+            const wrapper = document.getElementById('builder-chart-wrapper');
+            const plotArea = document.getElementById('builder-plot-area');
+            const leftAxis = document.getElementById('builder-left-axis');
+            const rightAxis = document.getElementById('builder-right-axis');
+            const label = document.getElementById('builder-zoom-label');
+
+            const bHeight = preset.height + 24;
+            if (wrapper && plotArea && leftAxis && rightAxis) {
+                wrapper.style.minWidth = `${preset.minWidth}px`;
+                wrapper.style.maxWidth = `${preset.maxWidth + 20}px`;
+                plotArea.style.height = `${bHeight}px`;
+                leftAxis.style.height = `${bHeight}px`;
+                rightAxis.style.height = `${bHeight}px`;
+            }
+            if (label) label.textContent = preset.label;
+        }
+
+        function changeBuilderZoom(delta) {
+            const nextIdx = Math.max(0, Math.min(ZOOM_PRESETS.length - 1, builderZoomIndex + delta));
+            if (nextIdx !== builderZoomIndex) {
+                builderZoomIndex = nextIdx;
+                applyBuilderZoom();
+                playSound('drop');
+            }
+        }
+
+        function resetBuilderZoom() {
+            builderZoomIndex = 2;
+            applyBuilderZoom();
+            playSound('drop');
+        }
+
+        // =====================================================================
+        // CONTROLE DE ÁUDIO (Tone.js)
+        // =====================================================================
+        let isMuted = false;
+        let synth = null;
+
+        function initAudio() {
+            if (!synth && typeof Tone !== 'undefined') {
+                synth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "triangle" },
+                    envelope: { attack: 0.01, decay: 0.15, sustain: 0.1, release: 0.3 }
+                }).toDestination();
+                synth.volume.value = -8;
+            }
+        }
+
+        function playSound(type) {
+            if (isMuted || typeof Tone === 'undefined') return;
+            try {
+                if (Tone.context.state !== 'running') Tone.start();
+                initAudio();
+                const now = Tone.now();
+                if (type === 'drop') {
+                    synth.triggerAttackRelease("C5", "32n", now);
+                } else if (type === 'remove') {
+                    synth.triggerAttackRelease("A3", "32n", now);
+                } else if (type === 'success') {
+                    synth.triggerAttackRelease(["C5", "E5", "G5"], "8n", now);
+                    synth.triggerAttackRelease(["C6"], "4n", now + 0.16);
+                } else if (type === 'error') {
+                    synth.triggerAttackRelease(["E3", "Bb2"], "8n", now);
+                }
+            } catch (err) {
+                // Ignora bloqueios de áudio do navegador
+            }
+        }
+
+        function toggleMute() {
+            isMuted = !isMuted;
+            const icon = document.getElementById('mute-icon');
+            const label = document.getElementById('mute-label');
+            const btn = document.getElementById('mute-btn');
+            if (isMuted) {
+                icon.textContent = '🔇';
+                label.textContent = 'Mudo';
+                btn.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-700');
+            } else {
+                icon.textContent = '🔊';
+                label.textContent = 'Som';
+                btn.classList.remove('bg-rose-50', 'border-rose-200', 'text-rose-700');
+                playSound('drop');
+            }
+        }
+
+        // =====================================================================
+        // TOAST DISCRETO (SEM alert())
+        // =====================================================================
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast-message');
+            if (!toast) return;
+            toast.textContent = msg;
+            toast.classList.remove('hidden', 'toast-enter');
+            void toast.offsetWidth;
+            toast.classList.add('toast-enter');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2600);
+        }
+
+        // =====================================================================
+        // INICIALIZAÇÃO DO APLICATIVO
+        // =====================================================================
+        function initApp() {
+            if (appInitialized) return;
+            appInitialized = true;
+            initGlobalDragListeners();
+            initQuizModalDrag();
+
+            // Sorteia a sequência inicial de climogramas do Modo Desafio
+            generateRandomMatch();
+            loadLevel(0);
+
+            // Inicializa o Modo Construtor Livre (1 em 1)
+            initBuilderModule();
+        }
+
+        /**
+         * Sorteia aleatoriamente LEVELS_PER_MATCH climas distintos do CLIMATE_BANK.
+         * Evita repetir exatamente o mesmo primeiro clima da partida anterior.
+         */
+        function generateRandomMatch() {
+            let pool = shuffleArray([...CLIMATE_BANK]);
+            if (lastFirstClimateId && pool[0].id === lastFirstClimateId && pool.length > 1) {
+                // Troca o primeiro elemento com outro aleatório do restante
+                const swapIdx = 1 + Math.floor(Math.random() * (pool.length - 1));
+                [pool[0], pool[swapIdx]] = [pool[swapIdx], pool[0]];
+            }
+            currentMatchLevels = pool.slice(0, LEVELS_PER_MATCH);
+            lastFirstClimateId = currentMatchLevels[0].id;
+        }
+
+        /**
+         * Permite arrastar a janela de perguntas finais (Mouse e Touch) para não cobrir o gráfico
+         */
+        function initQuizModalDrag() {
+            const handle = document.getElementById('quiz-drag-handle');
+            const card = document.getElementById('quiz-modal-card');
+            if (!handle || !card) return;
+
+            let isDraggingModal = false;
+            let offsetX = 0;
+            let offsetY = 0;
+
+            const startDrag = (e) => {
+                if (e.cancelable) e.preventDefault();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                const rect = card.getBoundingClientRect();
+
+                isDraggingModal = true;
+                offsetX = clientX - rect.left;
+                offsetY = clientY - rect.top;
+                card.classList.remove('animate-pop');
+            };
+
+            const onDrag = (e) => {
+                if (!isDraggingModal) return;
+                if (e.cancelable) e.preventDefault();
+
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+                const maxLeft = Math.max(8, window.innerWidth - card.offsetWidth - 8);
+                const maxTop = Math.max(8, window.innerHeight - 64);
+
+                const nextLeft = Math.min(Math.max(8, clientX - offsetX), maxLeft);
+                const nextTop = Math.min(Math.max(8, clientY - offsetY), maxTop);
+
+                card.style.left = `${nextLeft}px`;
+                card.style.top = `${nextTop}px`;
+            };
+
+            const endDrag = () => {
+                isDraggingModal = false;
+            };
+
+            handle.addEventListener('mousedown', startDrag);
+            document.addEventListener('mousemove', onDrag);
+            document.addEventListener('mouseup', endDrag);
+
+            handle.addEventListener('touchstart', startDrag, { passive: false });
+            document.addEventListener('touchmove', onDrag, { passive: false });
+            document.addEventListener('touchend', endDrag);
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initApp);
+        } else {
+            initApp();
+        }
+        window.addEventListener('load', initApp);
+
+        // =====================================================================
+        // SISTEMA DE DRAG & DROP (MODO DESAFIO)
+        // =====================================================================
+        function initGlobalDragListeners() {
+            const onPointerDown = (e) => {
+                if (activeMode !== 'challenge') return;
+                const target = e.target && e.target.closest ? e.target.closest('.draggable-item') : null;
+                if (!target) return;
+
+                if (e.cancelable) e.preventDefault();
+
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+                const dragType = target.getAttribute('data-drag-type');
+                const dragValue = target.getAttribute('data-drag-value');
+                const sourceSlotAttr = target.getAttribute('data-source-slot');
+                const sourceSlot = sourceSlotAttr !== null ? parseInt(sourceSlotAttr, 10) : null;
+
+                if (dragType === 'temp' || dragType === 'placed-temp') {
+                    document.getElementById('temp-slots-container').classList.add('is-dragging-temp');
+                }
+
+                let ghost;
+                if (dragType === 'placed-temp') {
+                    const seg = placedTempSegments[sourceSlot];
+                    ghost = document.createElement('div');
+                    ghost.className = 'temp-segment-card rounded-xl px-3 py-2 flex items-center gap-2 text-xs font-extrabold text-rose-900';
+                    ghost.innerHTML = `<span>🌡️</span><span>${seg ? seg.label : 'Trecho'}</span>`;
+                } else {
+                    ghost = target.cloneNode(true);
+                    ghost.style.width = `${Math.max(target.offsetWidth || 56, 56)}px`;
+                    ghost.style.height = `${Math.max(target.offsetHeight || 32, 32)}px`;
+                }
+
+                ghost.classList.add('drag-ghost');
+                ghost.style.left = `${clientX}px`;
+                ghost.style.top = `${clientY}px`;
+                document.body.appendChild(ghost);
+
+                activeDrag = {
+                    type: dragType,
+                    value: dragValue,
+                    sourceSlot: sourceSlot,
+                    startX: clientX,
+                    startY: clientY,
+                    moved: false,
+                    ghost: ghost,
+                    currentDropZone: null
+                };
+            };
+
+            const onPointerMove = (e) => {
+                if (!activeDrag) return;
+                if (e.cancelable) e.preventDefault();
+
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+                if (Math.hypot(clientX - activeDrag.startX, clientY - activeDrag.startY) > 10) {
+                    activeDrag.moved = true;
+                }
+
+                activeDrag.ghost.style.left = `${clientX}px`;
+                activeDrag.ghost.style.top = `${clientY}px`;
+
+                const elementsUnder = document.elementsFromPoint(clientX, clientY);
+                let matchedZone = null;
+
+                for (const el of elementsUnder) {
+                    if ((activeDrag.type === 'month' || activeDrag.type === 'placed-month') && el.classList.contains('month-drop-zone')) {
+                        matchedZone = el;
+                        break;
+                    }
+                    if ((activeDrag.type === 'rain' || activeDrag.type === 'placed-rain') && el.classList.contains('rain-drop-zone')) {
+                        matchedZone = el;
+                        break;
+                    }
+                    if ((activeDrag.type === 'temp' || activeDrag.type === 'placed-temp') && el.classList.contains('temp-drop-zone')) {
+                        matchedZone = el;
+                        break;
+                    }
+                }
+
+                if (activeDrag.currentDropZone && activeDrag.currentDropZone !== matchedZone) {
+                    activeDrag.currentDropZone.classList.remove('drop-zone-active');
+                }
+                if (matchedZone) {
+                    matchedZone.classList.add('drop-zone-active');
+                }
+                activeDrag.currentDropZone = matchedZone;
+            };
+
+            const onPointerUp = () => {
+                if (!activeDrag) return;
+
+                document.getElementById('temp-slots-container').classList.remove('is-dragging-temp');
+
+                if (activeDrag.currentDropZone) {
+                    activeDrag.currentDropZone.classList.remove('drop-zone-active');
+                }
+
+                const targetSlotIdx = activeDrag.currentDropZone
+                    ? parseInt(activeDrag.currentDropZone.getAttribute('data-slot-index'), 10)
+                    : null;
+
+                // 1. MESES
+                if (activeDrag.type === 'month') {
+                    if (targetSlotIdx !== null) {
+                        placedMonths[targetSlotIdx] = activeDrag.value;
+                        playSound('drop');
+                        renderMonthsTray();
+                        updateChartVisuals();
+                        updateCompletionPercentage();
+                    }
+                } else if (activeDrag.type === 'placed-month') {
+                    const fromIdx = activeDrag.sourceSlot;
+                    if (!activeDrag.moved) {
+                        placedMonths[fromIdx] = null;
+                        playSound('remove');
+                    } else if (targetSlotIdx !== null && targetSlotIdx !== fromIdx) {
+                        const temp = placedMonths[targetSlotIdx];
+                        placedMonths[targetSlotIdx] = placedMonths[fromIdx];
+                        placedMonths[fromIdx] = temp;
+                        playSound('drop');
+                    } else if (targetSlotIdx === null) {
+                        placedMonths[fromIdx] = null;
+                        playSound('remove');
+                    }
+                    renderMonthsTray();
+                    updateChartVisuals();
+                    updateCompletionPercentage();
+                }
+
+                // 2. CHUVA
+                else if (activeDrag.type === 'rain') {
+                    if (targetSlotIdx !== null) {
+                        if (placedRainBlocks[targetSlotIdx] < 6) {
+                            placedRainBlocks[targetSlotIdx] += 1;
+                            playSound('drop');
+                            updateChartVisuals();
+                            updateCompletionPercentage();
+                        } else {
+                            playSound('error');
+                            setFeedback("Limite máximo de 300 mm (6 bloquinhos) atingido nesta coluna!", "warning");
+                        }
+                    }
+                } else if (activeDrag.type === 'placed-rain') {
+                    const fromCol = activeDrag.sourceSlot;
+                    if (!activeDrag.moved) {
+                        placedRainBlocks[fromCol] = Math.max(0, placedRainBlocks[fromCol] - 1);
+                        playSound('remove');
+                    } else if (targetSlotIdx !== null && targetSlotIdx !== fromCol) {
+                        if (placedRainBlocks[targetSlotIdx] < 6) {
+                            placedRainBlocks[fromCol] = Math.max(0, placedRainBlocks[fromCol] - 1);
+                            placedRainBlocks[targetSlotIdx] += 1;
+                            playSound('drop');
+                        } else {
+                            playSound('error');
+                            setFeedback("A coluna de destino já está cheia (300 mm).", "warning");
+                        }
+                    } else if (targetSlotIdx === null) {
+                        placedRainBlocks[fromCol] = Math.max(0, placedRainBlocks[fromCol] - 1);
+                        playSound('remove');
+                    }
+                    updateChartVisuals();
+                    updateCompletionPercentage();
+                }
+
+                // 3. TEMPERATURA
+                else if (activeDrag.type === 'temp') {
+                    if (targetSlotIdx !== null) {
+                        const segIndex = availableTempSegments.findIndex(s => s.id === activeDrag.value);
+                        if (segIndex !== -1) {
+                            const [selectedSeg] = availableTempSegments.splice(segIndex, 1);
+                            if (placedTempSegments[targetSlotIdx]) {
+                                availableTempSegments.push(placedTempSegments[targetSlotIdx]);
+                            }
+                            placedTempSegments[targetSlotIdx] = selectedSeg;
+                            playSound('drop');
+                            renderTempSegmentsTray();
+                            updateChartVisuals();
+                            updateCompletionPercentage();
+                        }
+                    }
+                } else if (activeDrag.type === 'placed-temp') {
+                    const fromSlot = activeDrag.sourceSlot;
+                    const movingSeg = placedTempSegments[fromSlot];
+                    if (movingSeg) {
+                        if (targetSlotIdx !== null && targetSlotIdx !== fromSlot) {
+                            const displacedSeg = placedTempSegments[targetSlotIdx];
+                            placedTempSegments[targetSlotIdx] = movingSeg;
+                            placedTempSegments[fromSlot] = displacedSeg || null;
+                            playSound('drop');
+                        } else if (targetSlotIdx === null && activeDrag.moved) {
+                            placedTempSegments[fromSlot] = null;
+                            availableTempSegments.push(movingSeg);
+                            playSound('remove');
+                        }
+                        renderTempSegmentsTray();
+                        updateChartVisuals();
+                        updateCompletionPercentage();
+                    }
+                }
+
+                if (activeDrag.ghost && activeDrag.ghost.parentNode) {
+                    activeDrag.ghost.parentNode.removeChild(activeDrag.ghost);
+                }
+                activeDrag = null;
+            };
+
+            document.addEventListener('mousedown', onPointerDown);
+            document.addEventListener('mousemove', onPointerMove);
+            document.addEventListener('mouseup', onPointerUp);
+
+            document.addEventListener('touchstart', onPointerDown, { passive: false });
+            document.addEventListener('touchmove', onPointerMove, { passive: false });
+            document.addEventListener('touchend', onPointerUp);
+        }
+
+        // =====================================================================
+        // LÓGICA DO MODO DESAFIO
+        // =====================================================================
+        function renderClimateTable(level) {
+            const container = document.getElementById('climate-data-table-container');
+            container.innerHTML = '';
+
+            const halves = [
+                { start: 0, end: 6 },
+                { start: 6, end: 12 }
+            ];
+
+            halves.forEach(half => {
+                const monthsSlice = level.months.slice(half.start, half.end);
+                const rainSlice = level.rainMm.slice(half.start, half.end);
+                const tempSlice = level.temps.slice(half.start, half.end);
+
+                const wrapper = document.createElement('div');
+                wrapper.className = 'overflow-x-auto rounded-xl border border-slate-200 bg-slate-50/60';
+
+                wrapper.innerHTML = `
+                    <table class="lp-table w-full text-center border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                                <th class="text-left font-bold text-slate-500 pl-2 pr-1.5 whitespace-nowrap">Mês</th>
+                                ${monthsSlice.map(m => `<th class="font-extrabold text-slate-800 border-l border-slate-200/80">${m}</th>`).join('')}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr class="bg-sky-50/50 border-b border-slate-200/80">
+                                <td class="text-left font-bold text-sky-800 pl-2 pr-1.5 whitespace-nowrap">💧 mm</td>
+                                ${rainSlice.map(r => `<td class="font-bold text-sky-700 border-l border-slate-200/80">${r}</td>`).join('')}
+                            </tr>
+                            <tr class="bg-rose-50/40">
+                                <td class="text-left font-bold text-rose-700 pl-2 pr-1.5 whitespace-nowrap">🌡️ °C</td>
+                                ${tempSlice.map(t => `<td class="font-bold text-rose-600 border-l border-slate-200/80">${t}°</td>`).join('')}
+                            </tr>
+                        </tbody>
+                    </table>
+                `;
+                container.appendChild(wrapper);
+            });
+        }
+
+        function loadLevel(index, preserveTimer = false) {
+            currentLevelIndex = index;
+            const level = currentMatchLevels[index];
+
+            if (!preserveTimer) {
+                currentLevelSeconds = 0;
+            }
+
+            document.getElementById('level-indicator').textContent = `${index + 1} / ${currentMatchLevels.length}`;
+            document.getElementById('city-title').textContent = level.title;
+            document.getElementById('hemisphere-badge').textContent = level.hemisphere;
+            document.getElementById('climate-short-intro').textContent = level.shortIntro;
+
+            renderClimateTable(level);
+
+            placedMonths = new Array(12).fill(null);
+            shuffledMonthsOrder = shuffleArray([...level.months]);
+            placedRainBlocks = new Array(12).fill(0);
+            placedTempSegments = new Array(6).fill(null);
+
+            const segments = [];
+            for (let i = 0; i < 6; i++) {
+                const startIdx = i * 2;
+                if (i < 5) {
+                    segments.push({
+                        id: `seg-${i}`,
+                        correctSlot: i,
+                        startIdx: startIdx,
+                        points: [
+                            { col: startIdx, temp: level.temps[startIdx] },
+                            { col: startIdx + 1, temp: level.temps[startIdx + 1] },
+                            { col: startIdx + 2, temp: level.temps[startIdx + 2] }
+                        ],
+                        label: `${level.temps[startIdx]}° → ${level.temps[startIdx + 1]}° → ${level.temps[startIdx + 2]}°C`
+                    });
+                } else {
+                    segments.push({
+                        id: `seg-${i}`,
+                        correctSlot: i,
+                        startIdx: startIdx,
+                        points: [
+                            { col: 10, temp: level.temps[10] },
+                            { col: 11, temp: level.temps[11] }
+                        ],
+                        label: `${level.temps[10]}° → ${level.temps[11]}°C`
+                    });
+                }
+            }
+            availableTempSegments = shuffleArray([...segments]);
+
+            renderMonthsTray();
+            renderTempSegmentsTray();
+            renderChartStructure();
+            updateChartVisuals();
+            updateCompletionPercentage();
+            updateTimerUI();
+            startChallengeTimer();
+
+            setFeedback("Consulte a tabela e arraste os 12 meses, blocos de chuva e trechos de temperatura.", "info");
+        }
+
+        function resetCurrentLevel() {
+            playSound('remove');
+            loadLevel(currentLevelIndex, true);
+            setFeedback("Gráfico limpo! Comece novamente a montagem.", "info");
+        }
+
+        function renderMonthsTray() {
+            const tray = document.getElementById('months-tray');
+            tray.innerHTML = '';
+
+            const unplaced = shuffledMonthsOrder.filter(m => !placedMonths.includes(m));
+            if (unplaced.length === 0) {
+                tray.innerHTML = `<span class="lp-text-sm text-blue-600 font-medium py-1">Todos os 12 meses foram posicionados!</span>`;
+                return;
+            }
+
+            unplaced.forEach(month => {
+                const chip = document.createElement('div');
+                chip.className = 'draggable-item lp-chip cursor-grab active:cursor-grabbing bg-white border-2 border-slate-300 hover:border-blue-500 text-slate-800 font-bold rounded-lg shadow-sm transition touch-none';
+                chip.textContent = month;
+                chip.setAttribute('data-drag-type', 'month');
+                chip.setAttribute('data-drag-value', month);
+                tray.appendChild(chip);
+            });
+        }
+
+        function renderTempSegmentsTray() {
+            const tray = document.getElementById('temp-segments-tray');
+            tray.innerHTML = '';
+
+            if (availableTempSegments.length === 0) {
+                tray.innerHTML = `<div class="col-span-full text-center lp-text-sm text-rose-600/80 font-medium py-3">Todos os trechos foram posicionados no gráfico!</div>`;
+                return;
+            }
+
+            availableTempSegments.forEach(seg => {
+                const card = document.createElement('div');
+                card.className = 'draggable-item cursor-grab active:cursor-grabbing temp-segment-card rounded-xl p-2 flex items-center justify-between gap-2 shadow-sm hover:shadow transition touch-none';
+                card.setAttribute('data-drag-type', 'temp');
+                card.setAttribute('data-drag-value', seg.id);
+
+                const toMiniY = (t) => 31 - ((t / 30) * 24);
+                let svgInner = '';
+                if (seg.points.length === 3) {
+                    const y1 = toMiniY(seg.points[0].temp);
+                    const y2 = toMiniY(seg.points[1].temp);
+                    const y3 = toMiniY(seg.points[2].temp);
+                    svgInner = `
+                        <polyline points="6,${y1} 23,${y2} 40,${y3}" fill="none" stroke="#e11d48" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                        <circle cx="6" cy="${y1}" r="3" fill="#be123c" />
+                        <circle cx="23" cy="${y2}" r="3" fill="#be123c" />
+                        <circle cx="40" cy="${y3}" r="3" fill="#be123c" />
+                    `;
+                } else {
+                    const y1 = toMiniY(seg.points[0].temp);
+                    const y2 = toMiniY(seg.points[1].temp);
+                    svgInner = `
+                        <line x1="10" y1="${y1}" x2="36" y2="${y2}" stroke="#e11d48" stroke-width="2.5" stroke-linecap="round" />
+                        <circle cx="10" cy="${y1}" r="3" fill="#be123c" />
+                        <circle cx="36" cy="${y2}" r="3" fill="#be123c" />
+                    `;
+                }
+
+                card.innerHTML = `
+                    <div class="flex flex-col min-w-0">
+                        <span class="lp-text-xs font-bold uppercase text-rose-500">Trecho</span>
+                        <span class="lp-text-xs font-extrabold text-slate-800 truncate">${seg.label}</span>
+                    </div>
+                    <svg width="46" height="36" viewBox="0 0 46 36" class="bg-white/80 rounded-lg border border-rose-200 shrink-0">
+                        ${svgInner}
+                    </svg>
+                `;
+                tray.appendChild(card);
+            });
+        }
+
+        function renderChartStructure() {
+            const rainContainer = document.getElementById('rain-columns-container');
+            rainContainer.innerHTML = '';
+            for (let col = 0; col < 12; col++) {
+                const colDiv = document.createElement('div');
+                colDiv.className = 'rain-drop-zone h-full border-r border-slate-200/70 last:border-r-0 flex flex-col-reverse items-center px-0.5 pb-[1px] transition-colors relative';
+                colDiv.setAttribute('data-drop-type', 'rain');
+                colDiv.setAttribute('data-slot-index', col);
+                rainContainer.appendChild(colDiv);
+            }
+
+            const tempSlotsContainer = document.getElementById('temp-slots-container');
+            tempSlotsContainer.innerHTML = '';
+            for (let i = 0; i < 6; i++) {
+                const slot = document.createElement('div');
+                const leftPercent = (i * (100 / 6));
+                const widthPercent = 100 / 6;
+                slot.style.left = `${leftPercent}%`;
+                slot.style.width = `${widthPercent}%`;
+                slot.className = 'temp-drop-zone absolute top-0 bottom-0 pointer-events-none border-x border-dashed border-transparent transition-colors flex items-center justify-center touch-none';
+                slot.setAttribute('data-drop-type', 'temp');
+                slot.setAttribute('data-slot-index', i);
+                tempSlotsContainer.appendChild(slot);
+            }
+
+            const monthSlotsContainer = document.getElementById('month-slots-container');
+            monthSlotsContainer.innerHTML = '';
+            for (let i = 0; i < 12; i++) {
+                const mSlot = document.createElement('div');
+                mSlot.className = 'month-drop-zone h-8 rounded-md border-2 border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-[10px] font-bold text-slate-400 transition-all';
+                mSlot.setAttribute('data-drop-type', 'month');
+                mSlot.setAttribute('data-slot-index', i);
+                mSlot.textContent = `${i + 1}`;
+                monthSlotsContainer.appendChild(mSlot);
+            }
+        }
+
+        function updateChartVisuals() {
+            const currentChartHeight = ZOOM_PRESETS[currentZoomIndex].height;
+            const blockHeightPx = currentChartHeight / 6;
+
+            // 1. Atualiza colunas de chuva
+            const rainCols = document.querySelectorAll('.rain-drop-zone');
+            rainCols.forEach((colDiv, colIdx) => {
+                colDiv.innerHTML = '';
+                const count = placedRainBlocks[colIdx];
+                for (let b = 0; b < count; b++) {
+                    const block = document.createElement('div');
+                    block.style.height = `${blockHeightPx}px`;
+                    block.className = 'draggable-item rain-block-style w-full rounded-t-sm flex items-center justify-center text-[9px] font-bold text-white/95 cursor-pointer hover:brightness-110 transition animate-pop touch-none';
+                    block.title = 'Clique ou arraste para fora para remover este bloquinho';
+                    block.textContent = `${(b + 1) * 50}`;
+                    block.setAttribute('data-drag-type', 'placed-rain');
+                    block.setAttribute('data-source-slot', colIdx);
+                    colDiv.appendChild(block);
+                }
+            });
+
+            // 2. Atualiza slots de meses
+            const monthSlots = document.querySelectorAll('.month-drop-zone');
+            monthSlots.forEach((slot, idx) => {
+                const val = placedMonths[idx];
+                if (val) {
+                    slot.textContent = val;
+                    slot.className = 'month-drop-zone draggable-item h-8 rounded-md border-2 border-blue-500 bg-blue-50 text-blue-800 flex items-center justify-center text-[11px] font-extrabold cursor-grab active:cursor-grabbing hover:bg-rose-50 hover:border-rose-400 hover:text-rose-700 transition animate-pop touch-none';
+                    slot.title = 'Arraste para trocar de lugar ou clique para remover';
+                    slot.setAttribute('data-drag-type', 'placed-month');
+                    slot.setAttribute('data-drag-value', val);
+                    slot.setAttribute('data-source-slot', idx);
+                } else {
+                    slot.textContent = `${idx + 1}º`;
+                    slot.className = 'month-drop-zone h-8 rounded-md border-2 border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-[10px] font-semibold text-slate-400 transition-all';
+                    slot.removeAttribute('data-drag-type');
+                    slot.removeAttribute('data-drag-value');
+                    slot.removeAttribute('data-source-slot');
+                }
+            });
+
+            // 3. Atualiza SVG da linha de temperatura
+            const svg = document.getElementById('temp-line-svg');
+            svg.innerHTML = '';
+
+            const colCentersX = Array.from({ length: 12 }, (_, i) => (i * 100) + 50);
+            const tempToY = (t) => 288 - ((t / 30) * 288);
+
+            colCentersX.forEach(cx => {
+                const guide = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                guide.setAttribute('x1', cx);
+                guide.setAttribute('y1', 0);
+                guide.setAttribute('x2', cx);
+                guide.setAttribute('y2', 288);
+                guide.setAttribute('stroke', 'rgba(225, 29, 72, 0.12)');
+                guide.setAttribute('stroke-width', '1.5');
+                guide.setAttribute('stroke-dasharray', '4 4');
+                guide.style.pointerEvents = 'none';
+                svg.appendChild(guide);
+            });
+
+            placedTempSegments.forEach((seg, slotIdx) => {
+                if (!seg) return;
+
+                const slotColOffset = (slotIdx * 2) - seg.startIdx;
+                const mappedPoints = seg.points.map(pt => ({
+                    x: colCentersX[pt.col + slotColOffset],
+                    y: tempToY(pt.temp),
+                    temp: pt.temp
+                }));
+
+                const pointsAttr = mappedPoints.map(p => `${p.x},${p.y}`).join(' ');
+
+                const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                group.setAttribute('class', 'draggable-item temp-svg-group');
+                group.setAttribute('data-drag-type', 'placed-temp');
+                group.setAttribute('data-drag-value', seg.id);
+                group.setAttribute('data-source-slot', slotIdx);
+                group.style.pointerEvents = 'all';
+
+                const titleEl = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+                titleEl.textContent = 'Arraste este trecho de temperatura para mover ou remover';
+                group.appendChild(titleEl);
+
+                const hitArea = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+                hitArea.setAttribute('points', pointsAttr);
+                hitArea.setAttribute('fill', 'none');
+                hitArea.setAttribute('stroke', 'rgba(0,0,0,0)');
+                hitArea.setAttribute('stroke-width', '14');
+                hitArea.setAttribute('pointer-events', 'stroke');
+                group.appendChild(hitArea);
+
+                const outline = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+                outline.setAttribute('points', pointsAttr);
+                outline.setAttribute('fill', 'none');
+                outline.setAttribute('stroke', '#ffffff');
+                outline.setAttribute('stroke-width', '9');
+                outline.setAttribute('stroke-linecap', 'round');
+                outline.setAttribute('stroke-linejoin', 'round');
+                group.appendChild(outline);
+
+                const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+                line.setAttribute('class', 'temp-main-line');
+                line.setAttribute('points', pointsAttr);
+                line.setAttribute('fill', 'none');
+                line.setAttribute('stroke', '#e11d48');
+                line.setAttribute('stroke-width', '5');
+                line.setAttribute('stroke-linecap', 'round');
+                line.setAttribute('stroke-linejoin', 'round');
+                group.appendChild(line);
+
+                mappedPoints.forEach(p => {
+                    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                    circle.setAttribute('cx', p.x);
+                    circle.setAttribute('cy', p.y);
+                    circle.setAttribute('r', '7');
+                    circle.setAttribute('fill', '#be123c');
+                    circle.setAttribute('stroke', '#ffffff');
+                    circle.setAttribute('stroke-width', '2.5');
+                    group.appendChild(circle);
+
+                    const labelBg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                    labelBg.setAttribute('class', 'temp-label-bg');
+                    labelBg.setAttribute('x', p.x - 22);
+                    labelBg.setAttribute('y', p.y - 28);
+                    labelBg.setAttribute('width', '44');
+                    labelBg.setAttribute('height', '18');
+                    labelBg.setAttribute('rx', '4');
+                    labelBg.setAttribute('fill', '#fff1f2');
+                    labelBg.setAttribute('stroke', '#fda4af');
+                    labelBg.setAttribute('stroke-width', '1.5');
+                    group.appendChild(labelBg);
+
+                    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                    text.setAttribute('x', p.x);
+                    text.setAttribute('y', p.y - 15);
+                    text.setAttribute('text-anchor', 'middle');
+                    text.setAttribute('fill', '#9f1239');
+                    text.setAttribute('font-size', '12');
+                    text.setAttribute('font-weight', '800');
+                    text.textContent = `${p.temp}°`;
+                    group.appendChild(text);
+                });
+
+                svg.appendChild(group);
+            });
+        }
+
+        function updateCompletionPercentage() {
+            const level = currentMatchLevels[currentLevelIndex];
+            const monthsDone = placedMonths.filter(m => m !== null).length;
+            const tempDone = placedTempSegments.filter(s => s !== null).length;
+
+            const expectedTotalBlocks = level.rainMm.reduce((acc, val) => acc + (val / 50), 0);
+            const currentTotalBlocks = placedRainBlocks.reduce((acc, val) => acc + val, 0);
+            const rainScore = expectedTotalBlocks > 0 ? Math.min(1, currentTotalBlocks / expectedTotalBlocks) : 1;
+
+            const pct = Math.round(((monthsDone / 12) * 35) + ((tempDone / 6) * 35) + (rainScore * 30));
+            document.getElementById('completion-status').textContent = `${Math.min(100, pct)}% montado`;
+        }
+
+        function verifyClimograph() {
+            const quizModal = document.getElementById('quiz-modal');
+            if (quizModal && !quizModal.classList.contains('hidden')) {
+                return;
+            }
+
+            const level = currentMatchLevels[currentLevelIndex];
+            const errors = [];
+
+            const monthsCorrect = level.months.every((m, idx) => placedMonths[idx] === m);
+            if (!monthsCorrect) {
+                errors.push("Verifique a ordem cronológica dos 12 meses no eixo horizontal (Jan a Dez).");
+            }
+
+            const rainErrors = [];
+            level.rainMm.forEach((expectedMm, idx) => {
+                const expectedBlocks = expectedMm / 50;
+                if (placedRainBlocks[idx] !== expectedBlocks) {
+                    rainErrors.push(`${level.months[idx]} (${expectedMm} mm = ${expectedBlocks} bloquinho${expectedBlocks !== 1 ? 's' : ''})`);
+                }
+            });
+            if (rainErrors.length > 0) {
+                errors.push(`Ajuste a chuva em: ${rainErrors.slice(0, 3).join(', ')}${rainErrors.length > 3 ? '...' : ''}.`);
+            }
+
+            const tempCorrect = placedTempSegments.every((seg, idx) => seg && seg.correctSlot === idx);
+            if (!tempCorrect) {
+                errors.push("Algum trecho da linha vermelha de temperatura está fora de posição ou faltando.");
+            }
+
+            if (errors.length === 0) {
+                pauseChallengeTimer();
+                levelBuildTimes[currentLevelIndex] = {
+                    title: level.title,
+                    seconds: currentLevelSeconds
+                };
+                score += 100;
+                updateScoreUI();
+                playSound('success');
+                setFeedback("Excelente! Todos os 12 meses foram plotados perfeitamente!", "success");
+                openQuizModal();
+            } else {
+                playSound('error');
+                setFeedback(`Quase lá! ${errors[0]}`, "error");
+            }
+        }
+
+        function openQuizModal() {
+            const level = currentMatchLevels[currentLevelIndex];
+            const modal = document.getElementById('quiz-modal');
+            const card = document.getElementById('quiz-modal-card');
+            const qText = document.getElementById('quiz-question');
+            const optionsContainer = document.getElementById('quiz-options');
+            const explanationBox = document.getElementById('quiz-explanation');
+            const nextBtn = document.getElementById('next-level-btn');
+            const quizTimeEl = document.getElementById('quiz-level-time');
+
+            if (quizTimeEl) {
+                quizTimeEl.textContent = `Tempo de montagem: ${formatTimer(currentLevelSeconds)}`;
+            }
+            qText.textContent = level.quiz.question;
+            optionsContainer.innerHTML = '';
+            explanationBox.classList.add('hidden');
+            nextBtn.classList.add('hidden');
+
+            level.quiz.options.forEach((optText, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'w-full text-left p-3.5 rounded-xl border-2 border-slate-200 hover:border-blue-500 hover:bg-blue-50/50 text-xs sm:text-sm font-semibold text-slate-700 transition flex items-start gap-3';
+                btn.innerHTML = `
+                    <span class="w-6 h-6 rounded-full bg-slate-100 text-slate-600 font-bold flex items-center justify-center shrink-0 text-xs">${String.fromCharCode(65 + idx)}</span>
+                    <span>${optText}</span>
+                `;
+                btn.onclick = () => handleQuizAnswer(idx, btn);
+                optionsContainer.appendChild(btn);
+            });
+
+            modal.classList.remove('hidden');
+
+            const cardWidth = Math.min(448, window.innerWidth - 32);
+            const initialLeft = window.innerWidth >= 1024
+                ? 24
+                : Math.max(16, (window.innerWidth - cardWidth) / 2);
+            const initialTop = window.innerWidth >= 1024 ? 84 : 24;
+
+            card.style.left = `${initialLeft}px`;
+            card.style.top = `${initialTop}px`;
+        }
+
+        function handleQuizAnswer(selectedIndex, clickedBtn) {
+            const level = currentMatchLevels[currentLevelIndex];
+            const allBtns = document.querySelectorAll('#quiz-options button');
+            const explanationBox = document.getElementById('quiz-explanation');
+            const nextBtn = document.getElementById('next-level-btn');
+
+            allBtns.forEach(b => b.disabled = true);
+
+            if (selectedIndex === level.quiz.correctIndex) {
+                clickedBtn.className = 'w-full text-left p-3.5 rounded-xl border-2 border-emerald-500 bg-emerald-50 text-xs sm:text-sm font-bold text-emerald-900 flex items-start gap-3';
+                score += 50;
+                updateScoreUI();
+                playSound('success');
+                explanationBox.className = 'mb-5 p-3.5 rounded-xl text-xs sm:text-sm leading-relaxed bg-emerald-50 border border-emerald-200 text-emerald-800 block';
+                explanationBox.innerHTML = `<strong>+50 pontos!</strong> ${level.quiz.explanation}`;
+            } else {
+                clickedBtn.className = 'w-full text-left p-3.5 rounded-xl border-2 border-rose-500 bg-rose-50 text-xs sm:text-sm font-semibold text-rose-900 flex items-start gap-3';
+                allBtns[level.quiz.correctIndex].className = 'w-full text-left p-3.5 rounded-xl border-2 border-emerald-500 bg-emerald-50 text-xs sm:text-sm font-bold text-emerald-900 flex items-start gap-3';
+                playSound('error');
+                explanationBox.className = 'mb-5 p-3.5 rounded-xl text-xs sm:text-sm leading-relaxed bg-amber-50 border border-amber-200 text-amber-900 block';
+                explanationBox.innerHTML = `<strong>Não foi dessa vez!</strong> ${level.quiz.explanation}`;
+            }
+
+            nextBtn.textContent = currentLevelIndex < currentMatchLevels.length - 1 ? "Próximo Desafio →" : "Concluir Laboratório 🏆";
+            nextBtn.classList.remove('hidden');
+            nextBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function nextLevel() {
+            const quizModal = document.getElementById('quiz-modal');
+            quizModal.classList.add('hidden');
+
+            if (currentLevelIndex < currentMatchLevels.length - 1) {
+                loadLevel(currentLevelIndex + 1);
+            } else {
+                pauseChallengeTimer();
+                document.getElementById('final-score').textContent = `${score} pts`;
+                const finalTimeEl = document.getElementById('final-total-time');
+                if (finalTimeEl) finalTimeEl.textContent = formatTimer(totalElapsedSeconds);
+
+                const timesList = document.getElementById('final-times-list');
+                if (timesList) {
+                    timesList.innerHTML = levelBuildTimes
+                        .filter(Boolean)
+                        .map((item, idx) => `
+                            <li class="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200/80">
+                                <span class="font-semibold text-slate-700 truncate">${idx + 1}. ${item.title}</span>
+                                <span class="font-mono font-bold text-emerald-700 shrink-0">${formatTimer(item.seconds)}</span>
+                            </li>
+                        `).join('');
+                }
+
+                const victoryModal = document.getElementById('victory-modal');
+                victoryModal.classList.remove('hidden');
+                victoryModal.classList.add('flex');
+            }
+        }
+
+        /**
+         * Reinicia a partida sorteando uma nova sequência aleatória de climogramas
+         */
+        function restartAll(notify = false) {
+            pauseChallengeTimer();
+            totalElapsedSeconds = 0;
+            currentLevelSeconds = 0;
+            levelBuildTimes = [];
+            updateTimerUI();
+
+            score = 0;
+            updateScoreUI();
+
+            const quizModal = document.getElementById('quiz-modal');
+            quizModal.classList.add('hidden');
+
+            const victoryModal = document.getElementById('victory-modal');
+            victoryModal.classList.add('hidden');
+            victoryModal.classList.remove('flex');
+
+            generateRandomMatch();
+            loadLevel(0);
+
+            if (notify) {
+                playSound('drop');
+                showToast("🔀 Nova partida sorteada com climogramas aleatórios!");
+            }
+        }
+
+        function updateScoreUI() {
+            document.getElementById('score-indicator').textContent = `${score} pts`;
+        }
+
+        function setFeedback(message, type) {
+            const banner = document.getElementById('feedback-banner');
+            const colors = {
+                info: 'text-slate-600',
+                success: 'text-emerald-700 font-bold',
+                warning: 'text-amber-700 font-semibold',
+                error: 'text-rose-600 font-semibold'
+            };
+            const dotColors = {
+                info: 'bg-blue-500',
+                success: 'bg-emerald-500',
+                warning: 'bg-amber-500',
+                error: 'bg-rose-500'
+            };
+            banner.className = `text-xs sm:text-sm flex items-center gap-2 ${colors[type] || colors.info}`;
+            banner.innerHTML = `
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 ${dotColors[type] || dotColors.info}"></span>
+                <span>${message}</span>
+            `;
+        }
+
+        // =====================================================================
+        // MÓDULO 2: CONSTRUTOR LIVRE DE CLIMOGRAMA (PRECISÃO 1 EM 1)
+        // =====================================================================
+        function initBuilderModule() {
+            renderBuilderTableInputs();
+            renderBuilderMonthsAxis();
+            updateBuilderMetadata();
+            renderBuilderChart();
+        }
+
+        /**
+         * Renderiza a tabela editável dividida em 2 semestres (Jan-Jun e Jul-Dez)
+         * Cada entrada aceita valores inteiros de 1 em 1 (step="1")
+         */
+        function renderBuilderTableInputs() {
+            const grid = document.getElementById('builder-table-grid');
+            grid.innerHTML = '';
+
+            const semesters = [
+                { title: "1º Semestre (Jan – Jun)", start: 0, end: 6 },
+                { title: "2º Semestre (Jul – Dez)", start: 6, end: 12 }
+            ];
+
+            semesters.forEach(sem => {
+                const card = document.createElement('div');
+                card.className = 'rounded-xl border border-slate-200 overflow-hidden bg-slate-50/50';
+
+                let rowsHtml = '';
+                for (let i = sem.start; i < sem.end; i++) {
+                    const rainVal = builderState.rain[i] !== null ? builderState.rain[i] : '';
+                    const tempVal = builderState.temp[i] !== null ? builderState.temp[i] : '';
+                    rowsHtml += `
+                        <tr class="border-t border-slate-200/80 bg-white hover:bg-blue-50/30 transition">
+                            <td class="px-2 py-1.5 font-extrabold text-xs text-slate-700">${MONTHS_12[i]}</td>
+                            <td class="px-1.5 py-1">
+                                <input type="number" step="1" min="0" max="4000"
+                                       id="builder-rain-${i}"
+                                       value="${rainVal}"
+                                       oninput="onBuilderInputChange(${i}, 'rain', this.value, this)"
+                                       onblur="normalizeBuilderInput(${i}, 'rain', this)"
+                                       aria-label="Chuva em ${MONTHS_12[i]} (mm)"
+                                       class="w-full px-2 py-1 text-center text-xs font-bold text-sky-800 bg-sky-50/60 border border-sky-200 rounded-lg focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200">
+                            </td>
+                            <td class="px-1.5 py-1">
+                                <input type="number" step="1" min="-60" max="50"
+                                       id="builder-temp-${i}"
+                                       value="${tempVal}"
+                                       oninput="onBuilderInputChange(${i}, 'temp', this.value, this)"
+                                       onblur="normalizeBuilderInput(${i}, 'temp', this)"
+                                       aria-label="Temperatura em ${MONTHS_12[i]} (°C)"
+                                       class="w-full px-2 py-1 text-center text-xs font-bold text-rose-700 bg-rose-50/60 border border-rose-200 rounded-lg focus:outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-200">
+                            </td>
+                        </tr>
+                    `;
+                }
+
+                card.innerHTML = `
+                    <table class="w-full text-center border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-[11px] font-bold text-slate-600">
+                                <th class="px-2 py-2 text-left">Mês</th>
+                                <th class="px-1.5 py-2 text-sky-700">💧 mm</th>
+                                <th class="px-1.5 py-2 text-rose-600">🌡️ °C</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${rowsHtml}
+                        </tbody>
+                    </table>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function renderBuilderMonthsAxis() {
+            const axis = document.getElementById('builder-months-axis');
+            axis.innerHTML = MONTHS_12.map(m => `
+                <div class="h-7 rounded-md bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center text-[11px] font-extrabold">
+                    ${m}
+                </div>
+            `).join('');
+        }
+
+        function updateBuilderMetadata() {
+            const titleInput = document.getElementById('builder-city-input');
+            const hemiSelect = document.getElementById('builder-hemisphere-select');
+            builderState.title = (titleInput.value || '').trim() || "Climograma Personalizado";
+            builderState.hemisphere = hemiSelect.value;
+
+            document.getElementById('builder-chart-title').textContent = builderState.title;
+            document.getElementById('builder-chart-hemisphere').textContent = builderState.hemisphere;
+        }
+
+        function onBuilderInputChange(monthIdx, field, rawValue, inputEl) {
+            const trimmed = (rawValue || '').trim();
+            if (trimmed === '' || trimmed === '-') {
+                builderState[field][monthIdx] = null;
+            } else {
+                const num = Number(trimmed);
+                if (Number.isNaN(num)) {
+                    builderState[field][monthIdx] = null;
+                } else {
+                    let parsed = Math.round(num);
+                    if (field === 'rain') {
+                        parsed = Math.max(0, Math.min(4000, parsed));
+                    } else {
+                        parsed = Math.max(-60, Math.min(50, parsed));
+                    }
+                    if (Object.is(parsed, -0)) parsed = 0;
+
+                    builderState[field][monthIdx] = parsed;
+
+                    // Mantém o valor visível na tabela sincronizado caso haja arredondamento ou limite atingido
+                    if (inputEl && parsed !== num) {
+                        inputEl.value = String(parsed);
+                    }
+                }
+            }
+            renderBuilderChart();
+        }
+
+        function normalizeBuilderInput(monthIdx, field, inputEl) {
+            const val = builderState[field][monthIdx];
+            if (inputEl) {
+                inputEl.value = val !== null && !Number.isNaN(val) ? String(val) : '';
+            }
+        }
+
+        /**
+         * Calcula escalas dinâmicas limpas (6 divisões) para Chuva (até 4000 mm)
+         * e Temperatura (incluindo valores negativos até -60 °C)
+         */
+        function computeBuilderScales() {
+            const validRains = builderState.rain.filter(v => v !== null && !Number.isNaN(v));
+            const maxRainVal = validRains.length ? Math.max(...validRains) : 0;
+
+            // Passos limpos de precipitação (x6 divisões cobre confortavelmente de 300 até 4200 mm)
+            const rainSteps = [50, 60, 75, 100, 125, 150, 200, 250, 300, 350, 400, 500, 600, 700];
+            let chosenRainStep = rainSteps[rainSteps.length - 1];
+            for (const step of rainSteps) {
+                if (step * 6 >= Math.max(300, maxRainVal)) {
+                    chosenRainStep = step;
+                    break;
+                }
+            }
+            const rainMax = chosenRainStep * 6;
+
+            const validTemps = builderState.temp.filter(v => v !== null && !Number.isNaN(v));
+            const minTempVal = validTemps.length ? Math.min(...validTemps) : 0;
+            const maxTempVal = validTemps.length ? Math.max(...validTemps) : 30;
+
+            // Garante que o 0 °C esteja sempre incluído e alinhado a uma linha da grade
+            const targetMin = Math.min(0, minTempVal);
+            const targetMax = Math.max(minTempVal < 0 ? 0 : 30, maxTempVal);
+
+            const tempSteps = [5, 10, 15, 20];
+            let tempMin = 0;
+            let tempMax = 30;
+
+            for (const step of tempSteps) {
+                const candidateMin = Math.floor(targetMin / step) * step;
+                const candidateMax = candidateMin + step * 6;
+                if (candidateMax >= targetMax) {
+                    tempMin = candidateMin;
+                    tempMax = candidateMax;
+                    break;
+                }
+            }
+
+            return { rainMax, tempMin, tempMax };
+        }
+
+        /**
+         * Renderiza o climograma do Construtor com precisão exata de 1 em 1 (mm e °C)
+         */
+        function renderBuilderChart() {
+            const { rainMax, tempMin, tempMax } = computeBuilderScales();
+
+            // 1. Atualiza rótulos dos eixos Y (6 divisões -> 7 marcas)
+            const leftAxis = document.getElementById('builder-left-axis');
+            const rightAxis = document.getElementById('builder-right-axis');
+            const rainStep = rainMax / 6;
+            const tempStep = (tempMax - tempMin) / 6;
+
+            let leftHtml = '';
+            let rightHtml = '';
+            for (let i = 6; i >= 0; i--) {
+                const rVal = Math.round(i * rainStep);
+                const tVal = Math.round(tempMin + i * tempStep);
+                leftHtml += `<span>${i === 0 ? '0 mm' : rVal}</span>`;
+                rightHtml += `<span class="${tVal < 0 ? 'text-blue-700' : (tVal === 0 && tempMin < 0 ? 'text-slate-800 font-extrabold' : '')}">${tVal}°C</span>`;
+            }
+            leftAxis.innerHTML = leftHtml;
+            rightAxis.innerHTML = rightHtml;
+
+            document.getElementById('builder-scale-info').textContent =
+                `Eixo Chuva: 0–${rainMax} mm • Temp: ${tempMin} a ${tempMax} °C`;
+
+            // 2. Renderiza as 12 barras contínuas de precipitação (1 em 1 mm)
+            const barsContainer = document.getElementById('builder-rain-bars');
+            barsContainer.innerHTML = '';
+
+            for (let i = 0; i < 12; i++) {
+                const val = builderState.rain[i];
+                const colWrapper = document.createElement('div');
+                colWrapper.className = 'h-full border-r border-slate-200/70 last:border-r-0 flex flex-col justify-end items-center px-1.5 relative group';
+
+                if (val !== null && val > 0) {
+                    const heightPct = Math.min(100, (val / rainMax) * 100);
+                    colWrapper.innerHTML = `
+                        <span class="text-[9px] font-extrabold text-sky-800 mb-0.5 leading-none select-none">${val}</span>
+                        <div class="builder-rain-bar w-full rounded-t-sm" style="height: ${heightPct}%;" title="${MONTHS_12[i]}: ${val} mm"></div>
+                    `;
+                } else if (val === 0) {
+                    colWrapper.innerHTML = `
+                        <span class="text-[9px] font-bold text-slate-400 mb-0.5 leading-none">0</span>
+                    `;
+                }
+                barsContainer.appendChild(colWrapper);
+            }
+
+            // 3. Renderiza a curva SVG de temperatura (1 em 1 °C)
+            const svg = document.getElementById('builder-temp-svg');
+            svg.innerHTML = '';
+
+            const colCentersX = Array.from({ length: 12 }, (_, i) => (i * 100) + 50);
+            const tempToY = (t) => 288 - (((t - tempMin) / (tempMax - tempMin)) * 288);
+
+            // Guias verticais suaves
+            colCentersX.forEach(cx => {
+                const guide = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                guide.setAttribute('x1', cx);
+                guide.setAttribute('y1', 0);
+                guide.setAttribute('x2', cx);
+                guide.setAttribute('y2', 288);
+                guide.setAttribute('stroke', 'rgba(225, 29, 72, 0.1)');
+                guide.setAttribute('stroke-width', '1.5');
+                guide.setAttribute('stroke-dasharray', '4 4');
+                svg.appendChild(guide);
+            });
+
+            // Linha de referência de 0 °C destacada quando há temperaturas negativas
+            if (tempMin < 0 && tempMax > 0) {
+                const zeroY = tempToY(0);
+                const zeroLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                zeroLine.setAttribute('x1', 0);
+                zeroLine.setAttribute('y1', zeroY);
+                zeroLine.setAttribute('x2', 1200);
+                zeroLine.setAttribute('y2', zeroY);
+                zeroLine.setAttribute('stroke', '#334155');
+                zeroLine.setAttribute('stroke-width', '2');
+                zeroLine.setAttribute('stroke-dasharray', '8 4');
+                svg.appendChild(zeroLine);
+            }
+
+            // Agrupa trechos contínuos de temperaturas preenchidas
+            const segments = [];
+            let currentSeg = [];
+            for (let i = 0; i < 12; i++) {
+                const t = builderState.temp[i];
+                if (t !== null && !Number.isNaN(t)) {
+                    currentSeg.push({ x: colCentersX[i], y: tempToY(t), temp: t, month: MONTHS_12[i] });
+                } else if (currentSeg.length > 0) {
+                    segments.push(currentSeg);
+                    currentSeg = [];
+                }
+            }
+            if (currentSeg.length > 0) segments.push(currentSeg);
+
+            // Desenha linhas primeiro, depois pontos e etiquetas por cima
+            segments.forEach(seg => {
+                if (seg.length >= 2) {
+                    const pts = seg.map(p => `${p.x},${p.y}`).join(' ');
+
+                    const outline = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+                    outline.setAttribute('points', pts);
+                    outline.setAttribute('fill', 'none');
+                    outline.setAttribute('stroke', '#ffffff');
+                    outline.setAttribute('stroke-width', '9');
+                    outline.setAttribute('stroke-linecap', 'round');
+                    outline.setAttribute('stroke-linejoin', 'round');
+                    svg.appendChild(outline);
+
+                    const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+                    line.setAttribute('points', pts);
+                    line.setAttribute('fill', 'none');
+                    line.setAttribute('stroke', '#e11d48');
+                    line.setAttribute('stroke-width', '4.5');
+                    line.setAttribute('stroke-linecap', 'round');
+                    line.setAttribute('stroke-linejoin', 'round');
+                    svg.appendChild(line);
+                }
+            });
+
+            segments.forEach(seg => {
+                seg.forEach(p => {
+                    const isSubZero = p.temp < 0;
+                    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                    circle.setAttribute('cx', p.x);
+                    circle.setAttribute('cy', p.y);
+                    circle.setAttribute('r', '6.5');
+                    circle.setAttribute('fill', isSubZero ? '#1d4ed8' : '#be123c');
+                    circle.setAttribute('stroke', '#ffffff');
+                    circle.setAttribute('stroke-width', '2.5');
+                    svg.appendChild(circle);
+
+                    const labelY = p.y < 34 ? p.y + 24 : p.y - 14;
+                    const rectY = p.y < 34 ? p.y + 11 : p.y - 27;
+
+                    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                    bg.setAttribute('x', p.x - 24);
+                    bg.setAttribute('y', rectY);
+                    bg.setAttribute('width', '48');
+                    bg.setAttribute('height', '18');
+                    bg.setAttribute('rx', '4');
+                    bg.setAttribute('fill', isSubZero ? '#eff6ff' : '#fff1f2');
+                    bg.setAttribute('stroke', isSubZero ? '#93c5fd' : '#fda4af');
+                    bg.setAttribute('stroke-width', '1.4');
+                    svg.appendChild(bg);
+
+                    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                    text.setAttribute('x', p.x);
+                    text.setAttribute('y', labelY);
+                    text.setAttribute('text-anchor', 'middle');
+                    text.setAttribute('fill', isSubZero ? '#1e40af' : '#9f1239');
+                    text.setAttribute('font-size', '12');
+                    text.setAttribute('font-weight', '800');
+                    text.textContent = `${p.temp}°`;
+                    svg.appendChild(text);
+                });
+            });
+
+            updateBuilderStats();
+        }
+
+        function formatMonthsTie(indices) {
+            if (indices.length === 12) return 'Todos os meses';
+            if (indices.length > 4) {
+                return `${indices.slice(0, 3).map(i => MONTHS_12[i]).join('/')}+${indices.length - 3}`;
+            }
+            return indices.map(i => MONTHS_12[i]).join('/');
+        }
+
+        function updateBuilderStats() {
+            const validRains = builderState.rain
+                .map((v, idx) => ({ v, idx }))
+                .filter(o => o.v !== null && !Number.isNaN(o.v));
+            const validTemps = builderState.temp
+                .map((v, idx) => ({ v, idx }))
+                .filter(o => o.v !== null && !Number.isNaN(o.v));
+
+            if (validRains.length > 0) {
+                const totalRain = validRains.reduce((acc, o) => acc + o.v, 0);
+                document.getElementById('stat-total-rain').textContent = `${totalRain} mm`;
+            } else {
+                document.getElementById('stat-total-rain').textContent = '—';
+            }
+
+            if (validTemps.length > 0) {
+                let avg = validTemps.reduce((acc, o) => acc + o.v, 0) / validTemps.length;
+                if (Math.abs(avg) < 0.05) avg = 0;
+                const maxT = Math.max(...validTemps.map(o => o.v));
+                const minT = Math.min(...validTemps.map(o => o.v));
+                document.getElementById('stat-avg-temp').textContent = `${avg.toFixed(1).replace('.', ',')} °C`;
+                document.getElementById('stat-temp-amp').textContent = `${maxT - minT} °C`;
+            } else {
+                document.getElementById('stat-avg-temp').textContent = '—';
+                document.getElementById('stat-temp-amp').textContent = '—';
+            }
+
+            const extParts = [];
+            if (validRains.length > 0) {
+                const maxRainVal = Math.max(...validRains.map(o => o.v));
+                if (maxRainVal === 0) {
+                    extParts.push('Sem chuva (0 mm)');
+                } else {
+                    const maxRainMonths = validRains.filter(o => o.v === maxRainVal).map(o => o.idx);
+                    extParts.push(`+Chuva: ${formatMonthsTie(maxRainMonths)} (${maxRainVal} mm)`);
+                }
+            }
+            if (validTemps.length > 0) {
+                const maxTempVal = Math.max(...validTemps.map(o => o.v));
+                const minTempVal = Math.min(...validTemps.map(o => o.v));
+                if (maxTempVal === minTempVal) {
+                    const sameLabel = validTemps.length === 1
+                        ? `${MONTHS_12[validTemps[0].idx]} (${maxTempVal}°C)`
+                        : `Constante (${maxTempVal}°C)`;
+                    extParts.push(`Temp.: ${sameLabel}`);
+                } else {
+                    const hotMonths = validTemps.filter(o => o.v === maxTempVal).map(o => o.idx);
+                    const coldMonths = validTemps.filter(o => o.v === minTempVal).map(o => o.idx);
+                    extParts.push(`+Quente: ${formatMonthsTie(hotMonths)} (${maxTempVal}°C)`);
+                    extParts.push(`-Frio: ${formatMonthsTie(coldMonths)} (${minTempVal}°C)`);
+                }
+            }
+            document.getElementById('stat-extremes').innerHTML = extParts.length
+                ? extParts.join('<br>')
+                : '—';
+        }
+
+        function loadBuilderExample() {
+            const examples = [
+                {
+                    title: "Jacareí (SP) — Tropical de Altitude",
+                    hemisphere: "Hemisfério Sul",
+                    rain: [232, 173, 147, 66, 62, 40, 49, 38, 84, 116, 148, 174],
+                    temp: [23, 23, 22, 21, 18, 17, 16, 18, 19, 21, 21, 22]
+                },
+                {
+                    title: "Manaus (AM) — Equatorial Úmido",
+                    hemisphere: "Zona Equatorial",
+                    rain: [261, 288, 314, 297, 256, 113, 87, 58, 83, 126, 183, 217],
+                    temp: [27, 27, 27, 27, 27, 27, 28, 28, 29, 29, 28, 27]
+                },
+                {
+                    title: "Curitiba (PR) — Subtropical de Altitude",
+                    hemisphere: "Hemisfério Sul",
+                    rain: [226, 189, 151, 88, 96, 112, 106, 82, 143, 161, 126, 152],
+                    temp: [21, 21, 21, 19, 16, 14, 14, 15, 16, 18, 19, 21]
+                },
+                {
+                    title: "Lisboa (Portugal) — Mediterrâneo",
+                    hemisphere: "Hemisfério Norte",
+                    rain: [100, 85, 53, 68, 54, 16, 4, 6, 33, 101, 128, 127],
+                    temp: [11, 12, 14, 16, 18, 21, 23, 24, 22, 18, 15, 12]
+                },
+                {
+                    title: "Yakutsk (Rússia) — Subártico Continental",
+                    hemisphere: "Hemisfério Norte",
+                    rain: [9, 8, 7, 9, 20, 36, 39, 37, 30, 19, 16, 11],
+                    temp: [-39, -34, -20, -5, 7, 16, 20, 15, 6, -8, -28, -37]
+                },
+                {
+                    title: "Cherrapunji (Índia) — Monções Extremas",
+                    hemisphere: "Hemisfério Norte",
+                    rain: [16, 48, 225, 610, 1280, 2650, 3120, 1850, 1140, 480, 62, 14],
+                    temp: [12, 13, 17, 19, 20, 21, 21, 21, 20, 19, 16, 13]
+                }
+            ];
+            const chosen = examples[Math.floor(Math.random() * examples.length)];
+            builderState.title = chosen.title;
+            builderState.hemisphere = chosen.hemisphere;
+            builderState.rain = [...chosen.rain];
+            builderState.temp = [...chosen.temp];
+
+            document.getElementById('builder-city-input').value = chosen.title;
+            document.getElementById('builder-hemisphere-select').value = chosen.hemisphere;
+            updateBuilderMetadata();
+            renderBuilderTableInputs();
+            renderBuilderChart();
+            playSound('drop');
+            showToast(`📊 Exemplo carregado: ${chosen.title}`);
+        }
+
+        // Guarda o último arquétipo sorteado para variar sempre os padrões aleatórios
+        let lastRandomArchetypeIdx = -1;
+
+        /**
+         * Gera dados aleatórios (1 em 1) usando arquétipos climatológicos realistas,
+         * incluindo climas frios com temperaturas negativas e sazonalidade coerente.
+         */
+        function randomizeBuilderData() {
+            const randRange = (min, max) => min + Math.random() * (max - min);
+
+            // 8 arquétipos climáticos coerentes (quentes, amenos, secos e frios)
+            const archetypes = [
+                {
+                    name: 'Equatorial',
+                    hemispheres: ['Zona Equatorial'],
+                    baseTemp: [25, 28],
+                    tempAmp: [1, 2],
+                    baseRain: [175, 260],
+                    rainAmp: [45, 110],
+                    drySummer: false
+                },
+                {
+                    name: 'Tropical Típico',
+                    hemispheres: ['Hemisfério Sul', 'Hemisfério Norte'],
+                    baseTemp: [22, 26],
+                    tempAmp: [2.5, 5],
+                    baseRain: [95, 145],
+                    rainAmp: [95, 150],
+                    drySummer: false
+                },
+                {
+                    name: 'Semiárido / Árido Quente',
+                    hemispheres: ['Hemisfério Sul', 'Hemisfério Norte'],
+                    baseTemp: [22, 27],
+                    tempAmp: [3, 8],
+                    baseRain: [8, 38],
+                    rainAmp: [8, 42],
+                    drySummer: false
+                },
+                {
+                    name: 'Mediterrâneo',
+                    hemispheres: ['Hemisfério Norte', 'Hemisfério Sul'],
+                    baseTemp: [14, 18],
+                    tempAmp: [5, 8],
+                    baseRain: [45, 80],
+                    rainAmp: [45, 80],
+                    drySummer: true
+                },
+                {
+                    name: 'Subtropical Úmido',
+                    hemispheres: ['Hemisfério Sul', 'Hemisfério Norte'],
+                    baseTemp: [16, 20],
+                    tempAmp: [5, 8],
+                    baseRain: [105, 155],
+                    rainAmp: [15, 45],
+                    drySummer: false
+                },
+                {
+                    name: 'Temperado Continental Frio',
+                    hemispheres: ['Hemisfério Norte'],
+                    baseTemp: [4, 9],
+                    tempAmp: [11, 16],
+                    baseRain: [45, 78],
+                    rainAmp: [20, 45],
+                    drySummer: false
+                },
+                {
+                    name: 'Subártico Continental',
+                    hemispheres: ['Hemisfério Norte'],
+                    baseTemp: [-10, -2],
+                    tempAmp: [16, 25],
+                    baseRain: [20, 42],
+                    rainAmp: [14, 30],
+                    drySummer: false
+                },
+                {
+                    name: 'Polar / Tundra',
+                    hemispheres: ['Hemisfério Norte', 'Hemisfério Sul'],
+                    baseTemp: [-14, -6],
+                    tempAmp: [8, 14],
+                    baseRain: [10, 26],
+                    rainAmp: [5, 16],
+                    drySummer: false
+                }
+            ];
+
+            // Sorteia um arquétipo diferente do anterior
+            let archIdx = Math.floor(Math.random() * archetypes.length);
+            if (archIdx === lastRandomArchetypeIdx) {
+                archIdx = (archIdx + 1 + Math.floor(Math.random() * (archetypes.length - 1))) % archetypes.length;
+            }
+            lastRandomArchetypeIdx = archIdx;
+
+            const arch = archetypes[archIdx];
+            const hemisphere = arch.hemispheres[Math.floor(Math.random() * arch.hemispheres.length)];
+            const isNorth = hemisphere === 'Hemisfério Norte';
+
+            const baseTemp = randRange(arch.baseTemp[0], arch.baseTemp[1]);
+            const amp = randRange(arch.tempAmp[0], arch.tempAmp[1]);
+            const baseRain = randRange(arch.baseRain[0], arch.baseRain[1]);
+            const rainAmp = randRange(arch.rainAmp[0], arch.rainAmp[1]);
+
+            const newRain = [];
+            const newTemp = [];
+
+            for (let i = 0; i < 12; i++) {
+                // Pequeno deslocamento de fase para simular atraso térmico sazonal real
+                const angle = ((i - 0.3) / 12) * Math.PI * 2;
+                const seasonalWave = isNorth ? -Math.cos(angle) : Math.cos(angle);
+
+                const tempNoise = randRange(-1.2, 1.2);
+                const t = Math.round(baseTemp + seasonalWave * amp + tempNoise);
+
+                const rWave = arch.drySummer ? -seasonalWave : seasonalWave;
+                const rainNoise = randRange(-0.18, 0.18) * Math.max(25, baseRain);
+                const r = Math.max(0, Math.round(baseRain + rWave * rainAmp + rainNoise));
+
+                newTemp.push(Math.max(-60, Math.min(50, t)));
+                newRain.push(Math.min(4000, r));
+            }
+
+            builderState.title = `Estação Aleatória #${Math.floor(100 + Math.random() * 900)}`;
+            builderState.hemisphere = hemisphere;
+            builderState.rain = newRain;
+            builderState.temp = newTemp;
+
+            document.getElementById('builder-city-input').value = builderState.title;
+            document.getElementById('builder-hemisphere-select').value = builderState.hemisphere;
+            updateBuilderMetadata();
+            renderBuilderTableInputs();
+            renderBuilderChart();
+            playSound('drop');
+            showToast("🎲 Estação aleatória realista (1 em 1) gerada!");
+        }
+
+        function clearBuilderData() {
+            builderState.rain = new Array(12).fill(0);
+            builderState.temp = new Array(12).fill(null);
+            renderBuilderTableInputs();
+            renderBuilderChart();
+            playSound('remove');
+            showToast("🗑️ Tabela zerada! Digite seus valores de 1 em 1.");
+        }
+
+        /**
+         * Exporta o climograma construído (1 em 1) como imagem PNG de alta resolução
+         */
+        function exportBuilderChartPNG() {
+            try {
+                const { rainMax, tempMin, tempMax } = computeBuilderScales();
+                const canvas = document.createElement('canvas');
+                const W = 1040;
+                const H = 620;
+                canvas.width = W;
+                canvas.height = H;
+                const ctx = canvas.getContext('2d');
+
+                // Fundo branco
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, W, H);
+
+                // Cabeçalho
+                ctx.fillStyle = '#0f172a';
+                ctx.font = '800 24px Inter, sans-serif';
+                ctx.fillText(builderState.title, 60, 48);
+
+                ctx.fillStyle = '#64748b';
+                ctx.font = '600 14px Inter, sans-serif';
+                ctx.fillText(`${builderState.hemisphere} • Laboratório Virtual Climatológico (LVC)`, 60, 72);
+
+                // Área de plotagem
+                const plotX = 102;
+                const plotY = 115;
+                const plotW = 836;
+                const plotH = 390;
+
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(plotX, plotY, plotW, plotH);
+
+                // Linhas de grade e eixos
+                const rainStep = rainMax / 6;
+                const tempStep = (tempMax - tempMin) / 6;
+
+                for (let i = 0; i <= 6; i++) {
+                    const y = plotY + plotH - (i / 6) * plotH;
+                    const tVal = Math.round(tempMin + i * tempStep);
+                    const isZeroLine = tempMin < 0 && tVal === 0;
+
+                    ctx.strokeStyle = isZeroLine ? '#334155' : (i === 0 ? '#64748b' : '#cbd5e1');
+                    ctx.lineWidth = isZeroLine || i === 0 ? 2 : 1;
+                    ctx.setLineDash(i === 0 ? [] : (isZeroLine ? [8, 4] : [6, 5]));
+                    ctx.beginPath();
+                    ctx.moveTo(plotX, y);
+                    ctx.lineTo(plotX + plotW, y);
+                    ctx.stroke();
+
+                    ctx.setLineDash([]);
+                    // Eixo esquerdo (mm)
+                    ctx.fillStyle = '#0369a1';
+                    ctx.font = '700 13px Inter, sans-serif';
+                    ctx.textAlign = 'right';
+                    ctx.fillText(`${Math.round(i * rainStep)}${i === 0 ? ' mm' : ''}`, plotX - 12, y + 4);
+
+                    // Eixo direito (°C)
+                    ctx.fillStyle = tVal < 0 ? '#1d4ed8' : (isZeroLine ? '#0f172a' : '#e11d48');
+                    ctx.textAlign = 'left';
+                    ctx.fillText(`${tVal}°C`, plotX + plotW + 12, y + 4);
+                }
+
+                // Bordas laterais dos eixos
+                ctx.strokeStyle = '#64748b';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(plotX, plotY);
+                ctx.lineTo(plotX, plotY + plotH);
+                ctx.moveTo(plotX + plotW, plotY);
+                ctx.lineTo(plotX + plotW, plotY + plotH);
+                ctx.stroke();
+
+                const colW = plotW / 12;
+
+                // Barras de precipitação (1 em 1)
+                for (let i = 0; i < 12; i++) {
+                    const val = builderState.rain[i];
+                    const cx = plotX + i * colW + colW / 2;
+
+                    // Rótulo do mês
+                    ctx.fillStyle = '#334155';
+                    ctx.font = '800 13px Inter, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(MONTHS_12[i], cx, plotY + plotH + 26);
+
+                    if (val !== null && val > 0) {
+                        const barH = Math.min(plotH, (val / rainMax) * plotH);
+                        const barW = colW * 0.62;
+                        const bx = cx - barW / 2;
+                        const by = plotY + plotH - barH;
+
+                        const grad = ctx.createLinearGradient(0, by, 0, plotY + plotH);
+                        grad.addColorStop(0, '#38bdf8');
+                        grad.addColorStop(1, '#0284c7');
+                        ctx.fillStyle = grad;
+                        ctx.fillRect(bx, by, barW, barH);
+
+                        ctx.strokeStyle = '#0369a1';
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(bx, by, barW, barH);
+
+                        ctx.fillStyle = '#075985';
+                        ctx.font = '700 11px Inter, sans-serif';
+                        ctx.fillText(`${val}`, cx, by - 5);
+                    }
+                }
+
+                // Curva de temperatura (1 em 1)
+                const pts = [];
+                for (let i = 0; i < 12; i++) {
+                    const t = builderState.temp[i];
+                    if (t !== null && !Number.isNaN(t)) {
+                        pts.push({
+                            x: plotX + i * colW + colW / 2,
+                            y: plotY + plotH - ((t - tempMin) / (tempMax - tempMin)) * plotH,
+                            t
+                        });
+                    }
+                }
+
+                if (pts.length >= 2) {
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 8;
+                    ctx.lineJoin = 'round';
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+                    ctx.stroke();
+
+                    ctx.strokeStyle = '#e11d48';
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+                    ctx.stroke();
+                }
+
+                pts.forEach(p => {
+                    const isSubZero = p.t < 0;
+                    ctx.fillStyle = isSubZero ? '#1d4ed8' : '#be123c';
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    // Etiqueta da temperatura
+                    const labelY = p.y - plotY < 32 ? p.y + 22 : p.y - 14;
+                    const rectY = p.y - plotY < 32 ? p.y + 9 : p.y - 27;
+                    ctx.fillStyle = isSubZero ? '#eff6ff' : '#fff1f2';
+                    ctx.strokeStyle = isSubZero ? '#93c5fd' : '#fda4af';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    if (ctx.roundRect) {
+                        ctx.roundRect(p.x - 22, rectY, 44, 18, 4);
+                    } else {
+                        ctx.rect(p.x - 22, rectY, 44, 18);
+                    }
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = isSubZero ? '#1e40af' : '#9f1239';
+                    ctx.font = '800 12px Inter, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(`${p.t}°`, p.x, labelY);
+                });
+
+                // Rodapé com resumo estatístico
+                const totalRain = document.getElementById('stat-total-rain').textContent;
+                const avgTemp = document.getElementById('stat-avg-temp').textContent;
+                const tempAmp = document.getElementById('stat-temp-amp').textContent;
+                ctx.fillStyle = '#475569';
+                ctx.font = '600 13px Inter, sans-serif';
+                ctx.textAlign = 'left';
+                ctx.fillText(`Chuva anual: ${totalRain}   •   Temp. média: ${avgTemp}   •   Amplitude térmica: ${tempAmp}`, 60, H - 30);
+
+                // Dispara download do PNG
+                const link = document.createElement('a');
+                const safeName = builderState.title.toLowerCase().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'climograma';
+                link.download = `${safeName}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+
+                playSound('success');
+                showToast("📥 Climograma exportado em PNG!");
+            } catch (err) {
+                playSound('error');
+                showToast("Não foi possível exportar a imagem neste navegador.");
+            }
+        }
+
+        function openHelpModal() {
+            pauseChallengeTimer();
+            const m = document.getElementById('help-modal');
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+        }
+
+        function closeHelpModal() {
+            const m = document.getElementById('help-modal');
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+            if (canRunChallengeTimer()) startChallengeTimer();
+        }
+
+        function shuffleArray(arr) {
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        window.addEventListener('resize', () => {
+            const modal = document.getElementById('quiz-modal');
+            const card = document.getElementById('quiz-modal-card');
+            if (!modal || !card || modal.classList.contains('hidden')) return;
+
+            const maxLeft = Math.max(8, window.innerWidth - card.offsetWidth - 8);
+            const maxTop = Math.max(8, window.innerHeight - 64);
+
+            const currentLeft = parseFloat(card.style.left) || 16;
+            const currentTop = parseFloat(card.style.top) || 24;
+
+            card.style.left = `${Math.min(Math.max(8, currentLeft), maxLeft)}px`;
+            card.style.top = `${Math.min(Math.max(8, currentTop), maxTop)}px`;
+        });
+    </script>
+</body>
+</html>
